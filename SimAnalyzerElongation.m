@@ -68,7 +68,7 @@ classdef SimAnalyzerElongation < handle
                 if ~isfile(fullfile(rootFolder, "vd_" + vd.vidFileOnlyName + ".mat"))
                     vd.vidType = "sim";
                     vd.minSingleArea = 5;
-                    vd.maxSingleArea = 24;
+                    % vd.maxSingleArea = 24;
                     vd.edgeMaxLength = 10;
                     vd.run();
                     
@@ -206,9 +206,9 @@ classdef SimAnalyzerElongation < handle
             
             % --- log ---
             if obj.isRound
-                figRef = "Fig2d_angular_round";     agentType = "round";
+                figRef = "FigElongation_angular_round";     agentType = "round";
             else
-                figRef = "Fig2d_angular_elongated"; agentType = "elongated";
+                figRef = "FigElongation_angular_elongated"; agentType = "elongated";
             end
             logger = StatisticsLogger();
             logger.logDescriptive(figRef, "nematic_r", ...

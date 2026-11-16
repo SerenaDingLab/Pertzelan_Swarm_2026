@@ -12,7 +12,9 @@ classdef StrainDataset < handle
         % wavesClean;
         cleanWaveWindow = [60 240]; % todo maybe allFrames only in this range?
     end
-    
+    properties (Dependent)
+        label string   % published strain label; name stays the CSV key
+    end
     methods
         function obj = StrainDataset(folderPath, name)
             obj.name = name;
@@ -186,7 +188,7 @@ classdef StrainDataset < handle
             x2 = 2*ones(size(DA609Fld));
             boxchart(x1, N2Fld, 'BoxWidth',0.5, 'MarkerStyle','none');
             boxchart(x2, DA609Fld, 'BoxWidth',0.5, 'MarkerStyle','none');
-            set(gca, 'XTick',[1 2], 'XTickLabel',{obj.name, other.name});
+            set(gca, 'XTick',[1 2], 'XTickLabel',{obj.label, other.label});
             ylabel("Mean "+ fieldName);
             %title(sprintf("Boxchart of Mean %s Between Hours 2–4", obj.name));
             hold off;
@@ -231,7 +233,7 @@ classdef StrainDataset < handle
             drawSigBracket(ax, 1, 2, A, B);
             
             % --- labels --------------------------------------------------
-            set(ax, 'XTick', [1 2], 'XTickLabel', {obj.name, other.name});
+            set(ax, 'XTick', [1 2], 'XTickLabel', {obj.label, other.label});
             ylabel("Mean " + fieldName);
             
             hold off;
@@ -283,33 +285,37 @@ classdef StrainDataset < handle
             
             figure; hold on;
             co = get(gca, 'ColorOrder');
-            scatter(x1, y1, 50, co(1,:), 'filled', 'DisplayName', obj.name);
-            scatter(x2, y2, 50, co(2,:), 'filled', 'DisplayName', other.name);
-            %obj.plotConfEllipse(x1, y1, co(1,:));
-            %obj.plotConfEllipse(x2, y2, co(2,:));
+            % scatter(x1, y1, 50, co(1,:), "filled", "DisplayName", obj.italicGene(obj.label));
+            % scatter(x2, y2, 50, co(2,:), "filled", "DisplayName", obj.italicGene(other.label));
+            % display only: npr-1 mean as origin and npr-1 s.d. as unit; the statistics below use the raw values
+            mx = mean(x2);  sx = std(x2);
+            my = mean(y2);  sy = std(y2);
+            scatter((x1 - mx)/sx, (y1 - my)/sy, 50, co(1,:), "filled", "DisplayName", obj.italicGene(obj.label));
+            scatter((x2 - mx)/sx, (y2 - my)/sy, 50, co(2,:), "filled", "DisplayName", obj.italicGene(other.label));
             
             [px, sdRx] = obj.permSDRatio(x1, x2);
             [py, sdRy] = obj.permSDRatio(y1, y2);
             [rho1, p_rho1] = corr(x1, y1, 'Type', 'Spearman', 'Rows', 'pairwise');
             [rho2, p_rho2] = corr(x2, y2, 'Type', 'Spearman', 'Rows', 'pairwise');
             
-            xlabel(xField, 'Interpreter', 'none');
-            ylabel(yField,  'Interpreter', 'none');
-            legend('Location', 'best');
+            xlabel(obj.axisLabel(xField), "Interpreter", "tex");
+            ylabel(obj.axisLabel(yField), "Interpreter", "tex");
+            legend("Location", "best", "Interpreter", "tex");
             % title(sprintf('SD ratio x: %.1f× (p=%.3f)  y: %.1f× (p=%.3f)', sdRx, px, sdRy, py), ...
             %     'Interpreter', 'none');
             
             logger = StatisticsLogger();
-            logger.logDescriptive("Fig4_scatter_" + xField, "SD_ratio_" + obj.name + "_vs_" + other.name, ...
-                xField + " SD ratio (permutation)", sdRx, px, xField, ...
-                sprintf("n1=%d n2=%d", numel(x1), numel(x2)));
-            logger.logCorrelation("Fig4a_scatter_" + xField + "_within_" + obj.name, xField, yField, ...
-                rho1, p_rho1, numel(x1), '', '', obj.name + " within-strain scatter Spearman");
-            logger.logCorrelation("Fig4a_scatter_" + xField + "_within_" + other.name, xField, yField, ...
-                rho2, p_rho2, numel(x2), '', '', other.name + " within-strain scatter Spearman");
-            logger.logDescriptive("Fig4_scatter_" + scName + "_" + yField, ...
-                "SD_ratio_" + obj.name + "_vs_" + other.name, ...
-                yField + " SD ratio (permutation)", sdRy, py, yField, "");
+            logger.logDescriptive("Fig5a_scatter_" + scName + "_" + xField, "SD_ratio_" + obj.label + "_vs_" + other.label, ...
+                xField + " SD ratio (permutation)", sdRx, NaN, xField, ...
+                sprintf("n1=%d n2=%d", numel(x1), numel(x2)), px);
+            logger.logCorrelation("Fig5a_scatter_" + scName + "_" + xField + "_within_" + obj.label, xField, yField, ...
+                rho1, p_rho1, numel(x1), "", "", obj.label + " within-strain scatter Spearman");
+            logger.logCorrelation("Fig5a_scatter_" + scName + "_" + xField + "_within_" + other.label, xField, yField, ...
+                rho2, p_rho2, numel(x2), "", "", other.label + " within-strain scatter Spearman");
+            logger.logDescriptive("Fig5a_scatter_" + scName + "_" + yField, ...
+                "SD_ratio_" + obj.label + "_vs_" + other.label, ...
+                yField + " SD ratio (permutation)", sdRy, NaN, yField, ...
+                sprintf("n1=%d n2=%d", numel(y1), numel(y2)), py);
             hold off;
         end
         
@@ -326,7 +332,7 @@ classdef StrainDataset < handle
         end
         
         function [p, sdRatio] = permSDRatio(obj , a, b, nPerm)
-            if nargin < 4, nPerm = 10000; end
+            if nargin < 4, nPerm = 100000; end
             a = a(isfinite(a)); b = b(isfinite(b));
             sdRatio = std(a) / std(b);
             observed = log(sdRatio);  % log ratio: positive = a more variable
@@ -337,8 +343,7 @@ classdef StrainDataset < handle
                 perm = pool(randperm(numel(pool)));
                 nullDist(i) = log(std(perm(1:nA)) / std(perm(nA+1:end)));
             end
-            p = mean(abs(nullDist) >= abs(observed));
-            p = max(p, 1/nPerm);  % floor
+            p = (sum(abs(nullDist) >= abs(observed)) + 1) / (nPerm + 1);  % add-1, as in permTest
         end
         function plotExperimentScatter_old(obj, other, xField, yField, analyzeExceptionalTrend)
             % plotExperimentScatter  Y-only exceptional rule; simplified behavior.
@@ -393,19 +398,19 @@ classdef StrainDataset < handle
             col2 = co(2,:); % orange
             
             % Plot group-2 (baseline) as orange circles
-            hB = scatter(ax, x2, y2, 8, 'o', 'filled', 'MarkerFaceColor', col2, 'DisplayName', other.name);
+            hB = scatter(ax, x2, y2, 8, 'o', 'filled', 'MarkerFaceColor', col2, 'DisplayName', other.label);
             
             % Plot group-1 depending on mode
             if analyzeExceptionalTrend
                 if any(inRange)
-                    hA = scatter(ax, x1(inRange), y1(inRange), 8, 'o', 'filled', 'MarkerFaceColor', col1, 'DisplayName', obj.name + " (in-range)");
+                    hA = scatter(ax, x1(inRange), y1(inRange), 8, 'o', 'filled', 'MarkerFaceColor', col1, 'DisplayName', obj.label + " (in-range)");
                 end
                 if any(exceptional)
-                    hA = scatter(ax, x1(exceptional), y1(exceptional), 8, 's', 'filled', 'MarkerFaceColor', col1, 'LineWidth', 1.2, 'DisplayName', obj.name + " (exceptional)");
+                    hA = scatter(ax, x1(exceptional), y1(exceptional), 8, 's', 'filled', 'MarkerFaceColor', col1, 'LineWidth', 1.2, 'DisplayName', obj.label + " (exceptional)");
                 end
             else
                 % single group-1 scatter in blue (no division, no output)
-                hA = scatter(ax, x1, y1, 8, 'o', 'filled', 'MarkerFaceColor', col1, 'DisplayName', obj.name);
+                hA = scatter(ax, x1, y1, 8, 'o', 'filled', 'MarkerFaceColor', col1, 'DisplayName', obj.label);
             end
             
             xlabel(ax, xField, 'Interpreter', 'none');
@@ -504,7 +509,7 @@ classdef StrainDataset < handle
             ylabel('ratio relative to decile 1',                      'FontWeight','bold');
             
             % legend
-            legend([hN2(1), hDA609(1)], {obj.name, other.name}, 'Location','best');
+            legend([hN2(1), hDA609(1)], {obj.label, other.label}, 'Location','best');
             
             %title('Normalized Brightness‐Decile Distributions (2–10)','FontWeight','bold');
             
@@ -665,7 +670,7 @@ classdef StrainDataset < handle
             ylabel(ylabelStr);
             xlim([1 (obj.cleanWaveWindow(2)-obj.cleanWaveWindow(1))]);
             legend('show','Location','best');
-            title(obj.name+": Experiment "+expIdx+": All "+num2str(nLines)+" "+metric+" (cleaned data");
+            title(obj.label+": Experiment "+expIdx+": All "+num2str(nLines)+" "+metric+" (cleaned data");
             hold off;
         end
         
@@ -736,7 +741,7 @@ classdef StrainDataset < handle
             scatter(dataX, dataY, 8, 'filled');
             xlabel(sprintf('%s (Experiment %d)', propX, expIdx));
             ylabel(sprintf('%s (Experiment %d)', propY, expIdx));
-            title(sprintf('%s vs. %s for %s (Exp %d)', propY, propX, obj.name, expIdx));
+            title(sprintf('%s vs. %s for %s (Exp %d)', propY, propX, obj.label, expIdx));
             grid on;
         end
         function plotWavesOfAllExpsPerMeasuremntDataPoint(obj, otherSD, metric, colIdx, mode)
@@ -857,7 +862,10 @@ classdef StrainDataset < handle
             
             function s = capitalize(str), s = [upper(str(1)) str(2:end)]; end
         end
-        
+        function s = get.label(obj)
+            s = obj.name;
+            if obj.name == "DA609", s = "npr-1"; end
+        end
     end
     methods (Access=private)
         function createVideoData(obj)
@@ -1077,7 +1085,7 @@ classdef StrainDataset < handle
                     loaded = load(obj.pathsNames{ii}, 'afa');
                     afa = loaded.afa;
                     holeStats = afa.holes;
-                    thisAreas = [holeStats.Area]';
+                    thisAreas = [holeStats.Area]' / afa.pxPerMM^2;
                     areasAll = [areasAll; thisAreas];
                     areasSkelAll = [areasSkelAll, afa.areasSkel];
                     % track largest square area
@@ -1165,8 +1173,8 @@ classdef StrainDataset < handle
                     end
                 end
                 obj.waves(k).widths = expWaveWidths; % mm
-                obj.waves(k).speeds = (expWaveSpeeds*60); % mm/h
-                %obj.waves(k).accelerations = (expWaveAccelerations*60*60); % mm/h^2
+                obj.waves(k).speeds = (expWaveSpeeds*6); % mm/h (wp.speeds is mm per 600 s)
+                % obj.waves(k).accelerations = (expWaveAccelerations*60*60); % mm/h^2
                 % obj.waves(k).squares = expWaveSquaresSizes; % mm todo: the AllFrames is area. should be the same
                 obj.waves(k).MIRs = expWaveMIRs; % mm todo: the AllFrames is area. should be the same
                 obj.waves(k).centerLinesLengths = expWavesCenterLinesLengths; % mm
@@ -1382,6 +1390,17 @@ classdef StrainDataset < handle
                 val = ~isempty(V(idx).coordinatesReservoir);
             end
         end
+        function s = axisLabel(~, m)
+            switch m
+                case "largeHoleArea5", s = "large hole area (\itnpr-1\rm s.d.)";
+                case "MIR",            s = "TCI bulkiness (\itnpr-1\rm s.d.)";
+                otherwise,             s = m;
+            end
+        end
         
+        function s = italicGene(~, lbl)
+            % gene names are italic in the manuscript; N2 is not
+            if startsWith(lbl, "npr-1"), s = "\it" + lbl; else, s = lbl; end
+        end
     end
 end

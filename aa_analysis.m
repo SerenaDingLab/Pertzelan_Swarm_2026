@@ -1,23 +1,35 @@
-clear all; close all; tic;
+clear all; close all; rng(0); tic;
 
 dm = DataManager();
 pf = PanelFormatter();
 panelDir = "panels";
 if ~exist(panelDir,'dir'), mkdir(panelDir); end
 
-set(groot, 'defaultFigureColor','white', 'defaultAxesColor','white', ...
-    'defaultTextColor','black',   'defaultAxesXColor','black', ...
-    'defaultAxesYColor','black',  'defaultAxesZColor','black');
-
-%% generate panels todo change the file name 
+set(groot, ...
+    'defaultFigureColor','white', ...
+    'defaultAxesColor','white', ...
+    'defaultTextColor','black', ...
+    'defaultAxesXColor','black', ...
+    'defaultAxesYColor','black', ...
+    'defaultAxesZColor','black', ...
+    'defaultColorbarColor','black');
+% set(groot, ...
+%     "defaultAxesFontName", "Arial", ...
+%     "defaultTextFontName", "Arial", ...
+%     "defaultAxesFontSize", 7, ...
+%     "defaultTextFontSize", 7, ...
+%     "defaultLegendFontSize", 7, ...
+%     "defaultAxesLineWidth", 0.5, ...
+%     "defaultLineLineWidth", 1);
+%% generate panels todo change the file name
 aa_images_and_videos_panels;
 %aa_crop_definitions;
 
 %% ── Figure 1 ─────────────────────────────────────────────────────────────────
 % all screenshot panels → aa_crop_definitions
 
-%% ── Figure 2 ─────────────────────────────────────────────────────────────────
-% c: elongated vs round body shape (2 panels, 1/3 col each)
+%% ── Figure 3 ─────────────────────────────────────────────────────────────────
+% a: elongated vs round body shape (2 panels, 1/3 col each)
 
 saeElongated = SimAnalyzerElongation(false, false);
 saeElongated.analyzeVDs();
@@ -34,8 +46,8 @@ saeRound.plotAngleDistributions();
 %pf.exportPlot(fullfile(panelDir, "fig2c_ii_round"), gcf, 1/3);
 
 
-%% ── Figure 3 ─────────────────────────────────────────────────────────────────
-% 3 cols: wave metrics | network metrics | scatter
+%% ── Figure 4 ─────────────────────────────────────────────────────────────────
+% a: wave metrics | c: coverage metrics  (b images; d kymograph — see the wave-definition block)
 
 scExp = StrainComparison("exp");
 scSim  = StrainComparison("sim");
@@ -46,46 +58,34 @@ scExp.plotAllMetrics(scSim, metricsWave);
 relabelSubplots(["","",""], ["Norm. wave speed", "Norm. wave bulkiness", "Norm. wave width"]);
 %pf.label(gca, 1);
 %pf.exportPlot(fullfile(panelDir, "fig3a_wave_metrics"), gcf, 1/3);
-
 scExp.plotAllMetrics(scSim, metricsNetwork);
 relabelSubplots(["",""], ["Norm. large hole area", "Norm. TCI bulkiness"]);
 %pf.label(gca, 2);
-%pf.exportPlot(fullfile(panelDir, "fig3b_network_metrics"), gcf, 1/3);
+%pf.exportPlot(fullfile(panelDir, "fig4c_coverage_metrics"), gcf, 1/3);
 
 
+%% ── Figure 5 ─────────────────────────────────────────────────────────────────
+% a: exp | sim scatter | b: experimental TCIs (images) | c: trade-off axis | d: sim TCIs (images)
+scExp.sdN2.plotExperimentScatter(scExp.sdDA609, "largeHoleArea5", "MIR", "Exp");
+axExp = gca;
+relabelSubplots(["Large hole area (\itnpr-1\rm s.d.)"], ["TCI bulkiness (\itnpr-1\rm s.d.)"]);
+%scExp.sdN2.plotExperimentScatter(scExp.sdDA609, "largeHoleArea5", "MIR", "Exp");
+%relabelSubplots(["Large hole area (mm^2)"], ["TCI bulkiness (mm)"]);
+% pf.label(gca, [2 1]);
+% pf.exportPlot(fullfile(panelDir, "fig5a_i_scatter_exp"), gcf, 1/2);
 
-%% ── Figure 4 ─────────────────────────────────────────────────────────────────
-% 3 cols: gradient | scatter | screenshots (2 stacked)
-% All panels 1/3 col. Screenshots: nStack=2 so each fits half a plot height.
-% Scale bar on top screenshot of each pair only.
+scSim.sdN2.plotExperimentScatter(scSim.sdDA609, "largeHoleArea5", "MIR", "Sim");
+axSim = gca;
+relabelSubplots(["Large hole area (\itnpr-1\rm s.d.)"], ["TCI bulkiness (\itnpr-1\rm s.d.)"]);
+linkaxes([axExp axSim]);   % same limits in both panels, so the spreads compare directly
+% scSim.sdN2.plotExperimentScatter(scSim.sdDA609, "largeHoleArea5", "MIR", "Sim");
+% xlim([0 9]); ylim([0 2.4]);
+% relabelSubplots(["Large hole area (mm^2)"], ["TCI bulkiness (mm)"]);
+% pf.label(gca, [2 2]);
+% pf.exportPlot(fullfile(panelDir, "fig5a_ii_scatter_sim"), gcf, 1/2);
 
-scExp.sdN2.plotExperimentScatter(scExp.sdDA609, 'largeHoleArea5','MIR', "Exp");
-relabelSubplots(["large hole area"], ["TCI bulkiness"]);
-% pf.label(gca, [3 1]);
-% pf.exportPlot(fullfile(panelDir, "fig4a_scatter_exp"), gcf, 1/2);
-
-scSim.sdN2.plotExperimentScatter(scSim.sdDA609, 'largeHoleArea5','MIR', "Sim");
-xlim([0 3600]);
-ylim([0 2.4]);
-relabelSubplots(["large hole area"], ["TCI bulkiness"]);
-% pf.label(gca, [3 2]);
-% pf.exportPlot(fullfile(panelDir, "fig4a_scatter_sim"), gcf, 1/2);
-
-sga = SimGradAnalyzer(dm.ROOT_GRAD_N_WORMS);
-sga.propsRatioAcrossGrad("nWorms", "largestDiscRadius", "largeHoleArea5");
-relabelSubplots(["Effective populaion size"], ["Normalized range"]);
-% pf.label(gca, [1 1]);
-% pf.exportPlot(fullfile(panelDir, "fig4b_i_popsize_gradient"), gcf, 1/2);
-
-scSimPopSize = StrainComparison("simPopSize");
-scSimPopSize.sdN2.plotExperimentScatter(scSimPopSize.sdDA609, 'largeHoleArea5','MIR', "SimPopSize");
-xlim([0 3600]);
-ylim([0 2.4]);
-relabelSubplots(["Large hole area"], ["TCI bulkiness"]);
-% pf.label(gca, [1 2]);
-
-% pf.exportPlot(fullfile(panelDir, "fig4b_ii_popsize_scatter"), gcf, 1/2);
-
+% panel c — coverage-geometry trade-off axis; rendered by the sensitivity block below
+% pf.exportPlot(fullfile(panelDir, "fig5b_tradeoff_axis"), gcf, 1/2);
 
 %% ── Figure S2: duration independence ─────────────────────────────────
 scExp = StrainComparison("exp");
@@ -111,92 +111,67 @@ scExp.plotMergedHoleRanking("rank");
 % pf.label(gca, 1);
 % pf.exportPlot(fullfile(panelDir, "figS2a_hole_ranking"), gcf, 1);
 
+%% ── Supp. Fig: front kinematics — wave definition (P7 / R1-6) ───────────────
+% a 2x2 kymographs (exp/sim x strain) | b displacement | c normalized width | d R² and width CV
+% Three MATLAB figures per call: two kymographs, then the 2x2 tile.
+scExp = StrainComparison("exp");
+scSim = StrainComparison("sim");
+resWaveExp = scExp.validateWaveDefinition();   % panels a–f + FigS_waveDefinition_exp rows
+resWaveSim = scSim.validateWaveDefinition();   % same measurement on the simulation → FigS_waveDefinition_sim rows
+StrainComparison.plotSuppFig1(scExp, scSim); 
+exportPanel(gcf, "suppFig1", 16.5, 15);
+% Figure 4e — N2 experimental kymograph, main-figure styling (front + fit only)
+% old WaveProperties.plotKymograph(scExp.repFronts(1), true);
+WaveProperties.plotKymograph(scExp.repFronts(2));
+exportPanel(gcf, "fig4b_ii_kymograph", 7.5, 5.4);
+% pf.exportPlot(fullfile(panelDir, "fig4b_ii_kymograph"), gcf, 1/3);
 
-% %% ── Figure S#  deleted────────────────────────────────────────────────────────────────
-% % sensitivity of the metrics to time of the wave phase (hope for no correlation)
+%% ── Figure S[X]: parameter sensitivity (replicated +/-20%) ──────────────────
+SensitivityAnalysis(dm.ROOT_SENSITIVITY).analyze(["largeHoleArea5", "MIR", "waveSpeedTotal", "waveMeanMIRs"]);% network: largeHoleArea5 (holes), MIR (TCI bulkiness); wave: waveSpeedTotal (speed), waveMeanMIRs (bulkiness)
+
+
+%% Supp. Fig: network re-emergence from a structureless front (P2 / R2-major-2)
+% a large hole area, TCI bulkiness | b 2x2 composite tiles (standard/front x full/excluded)
+NetworkReemergence.plotTiles();          % panel b
+nr = NetworkReemergence();               % collect metrics (slow; parfor over AF files)
+nr.analyze();                            % descriptives + caption ratios
+nr.plotMetrics();                        % panel a
+% NetworkReemergence.plotExcludedBand(); % crop verification, not a figure panel
+
+%% Supp. Fig Effective Motility plot
+tabulateEffectiveMotility();
+%% metrics summary csv for zenodo
+% cols = ["largeHoleArea1", "largeHoleArea3", "largeHoleArea5", "largeHoleArea7", ...
+%         "largeHoleArea10", "largeHoleArea15", "MIR", "waveSpeedTotal", ...
+%         "waveDurationFrames", "waveMeanBulkinesses"];
+%
+% %MIR -> TCI bulkiness
+% % waveSpeedTotal -> waveSpeed
+%
+% % 2. Extract and vertically concatenate the specified columns
+% finalTable = [scSim.sdN2.dataTableExp(:, cols); scSim.sdDA609.dataTableExp(:, cols)];
+%
+% % 3. Create the strain column using vectorized string replication
+% finalTable.strain = [repmat("N2", height(scSim.sdN2.dataTableExp), 1); ...
+%                      repmat("DA609", height(scSim.sdDA609.dataTableExp), 1)];
+%
+% % 4. Move the strain column to the first position and save to CSV
+% finalTable = movevars(finalTable, "strain", "Before", 1);
+% writetable(finalTable, "strain_experiments.csv");
+
+%% Supplmentary effective populationsize
+% todo delete the TaggedWaveDensity
 % scExp = StrainComparison("exp");
-% scSim  = StrainComparison("sim");
-% % --- Setup ---
-% tN2 = scExp.sdN2.dataTableExp.waveDurationFrames / 6;% minutes
-% tDA609 = scExp.sdDA609.dataTableExp.waveDurationFrames / 6;
-% metricsWave    = ["waveSpeedManual", "waveMeanMIRs"];%,"waveMeanWaveBimScores"];
-% metricsNetwork = ["largeHoleArea5","MIR"];%,"bimScore"];
-% metrics = [metricsWave, metricsNetwork];
-% 
-% nMetrics = length(metrics);
-% nCols = 2;
-% nRows = ceil(nMetrics / nCols);
-% figure('Color', 'w', 'Units', 'normalized', 'Position', [0.1 0.1 0.7 0.8]);
-% 
-% disp("--- CORRELATION ANALYSIS RESULTS ---");
-% disp(" ");
-% 
-% for i = 1:nMetrics
-%     mw = metrics(i);
-% 
-%     % Data Extraction
-%     y1 = scExp.sdN2.dataTableExp{:, mw};
-%     y2 = scExp.sdDA609.dataTableExp{:, mw};
-% 
-%     % Calculations (Pearson)
-%     [R1, p1] = corr(tN2, y1, 'Rows', 'complete');
-%     [R2, p2] = corr(tDA609, y2, 'Rows', 'complete');
-%     rSq1 = R1^2;
-%     rSq2 = R2^2;
-% 
-%     % 1. Console Output (Using string concatenation with +)
-%     disp("Metric: " + mw);
-%     disp("  N2:    R^2 = " + num2str(rSq1, '%.4f') + ", p = " + num2str(p1, '%.4f'));
-%     disp("  DA609: R^2 = " + num2str(rSq2, '%.4f') + ", p = " + num2str(p2, '%.4f'));
-%     disp(" ");
-% 
-%     % 2. Subplot Generation
-%     subplot(nRows, nCols, i);
-%     hold on;
-% 
-%     % Scatter plots
-%     scatter(tN2, y1, 25, [0 0.45 0.74], 'filled', 'MarkerFaceAlpha', 0.4);
-%     scatter(tDA609, y2, 25, [0.85 0.33 0.1], 'filled', 'MarkerFaceAlpha', 0.4);
-% 
-%     % Trend lines
-%     h = lsline;
-%     set(h(2), 'Color', [0 0.45 0.74], 'LineWidth', 1.2, 'LineStyle', '--');
-%     set(h(1), 'Color', [0.85 0.33 0.1], 'LineWidth', 1.2, 'LineStyle', '--');
-% 
-%     % Formatting
-%     xlabel("Time (min)");
-%     ylabel("Value");
-%     grid on;
-% 
-%     % 3. Subplot Titles (Using string concatenation with +)
-%     % Note: title() still prefers char arrays for some LaTeX features,
-%     % but we can use strings for the labels.
-%     cleanName = strrep(mw, "_", " ");
-%     titleLine1 = cleanName;
-%     titleLine2 = "N2 R^2=" + num2str(rSq1, '%.3f') + " (p=" + num2str(p1, '%.2f') + ")";
-%     titleLine3 = "DA6 R^2=" + num2str(rSq2, '%.3f') + " (p=" + num2str(p2, '%.2f') + ")";
-% 
-%     title({titleLine1; (titleLine2 + " | " + titleLine3)}, 'Interpreter', 'none');
-% end
-% 
-% sgtitle("Independence Test: Metrics vs. Trial Duration", 'FontWeight', 'bold');
-% 
-% % test differences in trails
-% [h, p_time] = ttest2(tN2, tDA609);
-% 
-% disp("--- TIME DISTRIBUTION CHECK ---");
-% disp("Mean Time N2: " + num2str(mean(tN2), '%.1f') + " min");
-% disp("Mean Time DA: " + num2str(mean(tDA609), '%.1f') + " min");
-% disp("T-test p-value for Time: " + num2str(p_time, '%.3f'));
-% 
-% if p_time > 0.05
-%     disp("SUCCESS: No significant difference in trial durations between groups.");
-% else
-%     disp("WARNING: Significant difference in trial durations.");
-% end
-
+% twd = TaggedWaveDensity(scExp);
+% twd.printMapping();
+% twd.compute();
+% twd.plotCorrelation("N2");
+% twd.plotCorrelation("DA609");
 
 %% ── Statistics ───────────────────────────────────────────────────────────────
 logger = StatisticsLogger();
+logger.applyBonferroni();
 logger.exportToCSV('manuscript_statistics.csv');
+exportSupplementaryData1("manuscript_statistics.csv", "Supplementary_Data_1.xlsx");
 disp("Done. " + toc + "s");
+

@@ -1,127 +1,214 @@
-# Wurmuration: Code for "From Networks to Traveling Waves and Back"
+Wurmuration: code for "From Networks to Traveling Waves and Back"
+=================================================================
 
-This repository contains the MATLAB code used to generate all simulations, data processing pipelines, and figures in:
+MATLAB code for the simulations, video processing, statistics and figures
+of:
 
-> Pertzelan A., Sudevan S., Ding S.S. (2025). From Networks to Traveling Waves and Back: Cryptic Pattern Persistence Across Phases in *C. elegans*.
+Pertzelan, A., Sudevan, S., Ranjith, G. & Ding, S. S. From Networks to
+Traveling Waves and Back: Re-emergent Patterns Across Collective Phases in
+C. elegans. Manuscript under review (2026).
 
----
+- Data (raw videos and TCIs): https://doi.org/10.5281/zenodo.[DATA DOI]
+- This code as used in the paper: https://doi.org/10.5281/zenodo.[CODE DOI]
+- License: MIT, see LICENSE
+- Questions: please open an issue on GitHub
 
-## System requirements
 
-- **MATLAB** R2019b or later (required for `arguments` blocks and `tiledlayout`)
-- **Toolboxes:**
-  - Image Processing Toolbox (TCI generation, morphological operations, region analysis)
-  - Statistics and Machine Learning Toolbox (Otsu thresholding, correlation, linear models)
-  - Parallel Computing Toolbox (optional; `parfor` loops fall back to serial execution if absent)
-- **Third-party MATLAB package:**
-  - [CircStat2012a](https://github.com/circstat/circstat-matlab) (Berens 2009) — required for nematic alignment analysis (`circ_dist`)
+Requirements
+------------
 
-Tested on MATLAB R2022b (Windows 10/11) and R2023a (Linux). No non-standard hardware required. Simulation of a single parameter set (~1,500 agents, default duration) takes approximately 10–30 minutes on a standard desktop CPU; full dataset generation using parallel workers requires several days.
+- MATLAB R2022a or later (developed and run with R2025b on Windows)
+- Image Processing Toolbox
+- Statistics and Machine Learning Toolbox
+- Parallel Computing Toolbox, optional (without it, parfor loops run
+  serially)
+- CircStat for MATLAB (Berens 2009), for the alignment analysis:
+  https://github.com/circstat/circstat-matlab
 
----
+No special hardware is needed.
 
-## Installation
 
-Clone or download this repository. Add the root folder (and subfolders) to the MATLAB path:
+Installation
+------------
 
-```matlab
-addpath(genpath('/path/to/this/repo'))
-```
+Download or clone this repository, download CircStat, and add both to the
+MATLAB path with their subfolders:
 
-**Path configuration.** All file paths are managed through the `osPath()` utility and a `Path` enum (not included in this repository). Before running any analysis, update the base data paths in `DataManager.m` to reflect your local directory structure. The constants at the top of `DataManager.m` define all root folders for experimental data, simulation outputs, and analysis results.
+    addpath(genpath("path/to/Wurmuration_2026"))
+    addpath(genpath("path/to/circstat-matlab"))
 
----
+This takes a few minutes. The demo below needs nothing else. To rerun the
+analyses of the paper, also get the data and set the paths (see Data and
+Paths).
 
-## Data availability
 
-Experimental videos and processed datasets are deposited at Zenodo: [DOI to be inserted upon publication]. Download and extract to the directories referenced in `DataManager.m`.
+Demo: one simulation
+--------------------
 
----
+The model runs without any data:
 
-## Reproducing the analyses
+    s = Sim();              % 1,500 agents in a 30 mm arena, PD = 12
+    s.optimalDensity = 6;   % optional: the N2 setting (12 is npr-1)
+    s.simName = "demo";
+    s.vidFolder = "demo";
+    s.run();                % shows the run and writes demo/demo.avi
 
-Two entry-point scripts orchestrate the full pipeline:
+The agents leave the reservoir as a branching network, form a wave at the
+food patch, and the wave advances across the patch as the agents consume
+it (compare Fig. 2c). The run stops when the far end of the patch is half
+eaten, after 10 to 30 minutes on a desktop computer.
 
-| Script | Purpose |
-|--------|---------|
-| `aa_dataGeneration.m` | Run all simulations and process all experimental and simulated data. Run once before analysis. |
-| `aa_analysis.m` | Generate all figures and statistical outputs reported in the manuscript. |
-| `aa_images_and_videos_panels.m` | Crop and export image and video panels (called from `aa_analysis.m`). |
 
-Run `aa_dataGeneration.m` first. This script is structured sequentially; individual sections can be run independently if partial data already exists. **Note:** full data generation requires access to the raw experimental videos deposited on Zenodo and will overwrite existing processed files if run in full.
+Reproducing the paper
+---------------------
 
----
+Run three scripts in this order:
 
-## Repository structure
+1. aa_dataGeneration.m runs all simulations and turns all experimental and
+   simulated videos into TCIs and metrics. Its sections can be run one at
+   a time. Running all of it takes several days on parallel workers and
+   overwrites existing processed files.
+2. aa_analysis.m makes the figure panels and writes
+   manuscript_statistics.csv, every statistic reported in the paper (the
+   source of Supplementary Tables 1, 2 and 4 and Supplementary Data 1), in
+   one seeded run (rng(0)).
+3. aa_sourceData.m writes Source_Data.xlsx (the values plotted in each
+   figure) and Supplementary_Data_1.xlsx (the full table of statistics),
+   and checks the values it recomputes against manuscript_statistics.csv.
+   Run it after aa_analysis.m in the same session, or on its own.
 
-### Simulation
+aa_images_and_videos_panels.m, called from aa_analysis.m, crops and exports
+the image panels.
 
-| File | Description |
-|------|-------------|
-| `Sim.m` | Agent-based model. Implements body geometry, roaming–dwelling switching, preferred-density navigation, food chemotaxis, and food consumption. Fully self-contained; can be run independently of experimental data. |
-| `SimAnalyzerElongation.m` | Generates and analyses pairwise interaction events for the elongated vs. round body shape comparison (Fig. 2d). |
-| `SimDynamicNetworksAnalyzer.m` | Generates and visualises dynamic network simulations without food (Fig. 2g). |
-| `SimGradAnalyzer.m` | Loads AFA files from simulation gradient sweeps and produces gradient plots. |
+The simulations are stochastic, so a rerun of aa_dataGeneration.m gives
+new replicates. The values per replicate behind the paper are in its
+Source Data file.
 
-### Experimental and simulation data processing
 
-| File | Description |
-|------|-------------|
-| `AllFrames.m` | Generates the Temporal Composite Image (TCI) from a video or image sequence. |
-| `AllFramesAnalyzer.m` | Extracts network metrics (hole segmentation, TCI bulkiness, wave boundaries) from a TCI. |
-| `WaveProperties.m` | Extracts per-frame wave metrics (speed, bulkiness, width, centerline) from video frames during the wave phase. |
+Data
+----
 
-### Comparative analysis
+The raw videos and the TCIs of the main N2 and npr-1 dataset are on Zenodo
+(link above). Two annotation files the analysis reads are in this
+repository: videoData.mat (food patch outlines) and
+wavesSpeedsAnnotations.mat (start and end positions of each wave). The
+values plotted in each figure are in the paper's Source Data file, and
+every reported statistic is in its Supplementary Data 1.
 
-| File | Description |
-|------|-------------|
-| `StrainDataset.m` | Aggregates all AFA files for a single strain into per-experiment summary statistics and wave property time series. |
-| `StrainComparison.m` | Compares N2 and DA609 datasets; produces violin plots, scatter plots, and merged hole-rank matrices. |
-| `TCISensitivity.m` | Generates and plots TCI pipeline sensitivity results (Supplementary Fig. S3). |
 
-### Annotation GUIs
+Paths
+-----
 
-| File | Description |
-|------|-------------|
-| `GUIforRegionMarking.m` | GUI for manually annotating food patch boundaries on experimental videos. Outputs saved to `videoData.mat`. |
-| `WavesSpeedGUI.m` | GUI for manually annotating wave start/end coordinates for speed calculation. Outputs saved to `wavesSpeedsAnnotations.mat`. |
+DataManager.m builds every path with osPath, from a path relative to a
+root: Path.DATA for processed data and simulation outputs, and
+Path.FINAL_DATASETS for the raw videos. Set these roots for your computer
+in Path.m and osPath.m (in utils), and place the Zenodo data in the
+folders listed at the top of DataManager.m. Folders whose names contain
+"Surabhi" hold the experimental data.
 
-### Infrastructure
 
-| File | Description |
-|------|-------------|
-| `DataManager.m` | Defines all data paths and orchestrates bulk data generation across experimental and simulation datasets. |
-| `StatisticsLogger.m` | Centralized logging of all statistical results reported in the manuscript to `manuscript_statistics.mat` / `manuscript_statistics.csv`. |
+Where each figure comes from
+----------------------------
 
----
+- Image panels (Fig. 1, Fig. 2c and d, Fig. 4d, Fig. 5c, Supplementary
+  Figs 2 and 6): aa_images_and_videos_panels.m
+- Fig. 2a(ii): Sim.switchProbabilities
+- Fig. 2b and Supplementary Movie 3: DataManager.m with SimCloseup.m
+- Fig. 3a and b: SimAnalyzerElongation.m
+- Fig. 3c to e: the leave-one-out simulations in aa_dataGeneration.m (3e
+  with SimDynamicNetworksAnalyzer.m)
+- Fig. 4a and c: StrainComparison.m
+- Fig. 4b: WaveProperties.m
+- Fig. 5a: StrainDataset.m
+- Fig. 5b and Supplementary Fig. 5: SensitivityAnalysis.m
+- Supplementary Fig. 1: StrainComparison.m and WaveProperties.m
+- Supplementary Fig. 4: NetworkReemergence.m
+- Supplementary Figs 7 and 9: StrainComparison.m
+- Supplementary Fig. 8: TCISensitivity.m
+- Supplementary Tables 1, 2 and 4: manuscript_statistics.csv
+- Effective speed and bout durations (Supplementary Methods):
+  tabulateEffectiveMotility.m
+- Other supplementary movies: DataManager.m and
+  aa_images_and_videos_panels.m
 
-## Custom utility functions
 
-The following utility functions are called throughout the codebase but are part of a separate internal library not included here. Their purpose is indicated by name:
+Files
+-----
 
-- `osPath()` — normalises file paths across operating systems
-- `dispi()` — displays progress messages at specified intervals
-- `saveparfor()` — thread-safe save inside `parfor` loops
-- `DatasetProcessor` — recursively processes folders of data files
-- `ImageFolderReader`, `FlatFieldCorrector` — low-level video/image reading and illumination correction
-- `maxInscribedDisk()` — computes the largest inscribed disk of a binary mask (used for TCI bulkiness and wave bulkiness)
-- `residualBimSimple()` — computes a bimodality score from a local residual map
-- `permTest()` — two-sample permutation test
-- `drawViolinGroup()`, `drawSigBracket()` — violin plot rendering and significance brackets
-- `PanelFormatter` — figure export and panel labelling for manuscript figures
+Simulation
 
-These functions are available from the corresponding author upon request.
+- Sim.m: the agent-based model (body elongation, roaming-dwelling
+  switching, PD navigation, food chemotaxis, food consumption).
+- SimCloseup.m: records a close-up window of a running simulation.
+- SimAnalyzerElongation.m: pairwise interactions of elongated and round
+  agents.
+- SimDynamicNetworksAnalyzer.m: simulations without food chemotaxis.
+- NetworkReemergence.m: the control without a network phase, in which the
+  wave starts from a structureless front.
+- SensitivityAnalysis.m: ±20% perturbations of each parameter, one at a
+  time.
+- tabulateEffectiveMotility.m: effective speed and bout durations from the
+  switching rule.
 
----
+TCIs and metrics, for experiments and simulations alike
 
-## Citation
+- AllFrames.m: builds the TCI (temporal composite imprint) of a video.
+- AllFramesAnalyzer.m: coverage geometry metrics (large hole area, TCI
+  bulkiness) and the wave phase boundaries from a TCI.
+- WaveProperties.m: wave masks, wave speed and wave bulkiness, and the
+  front kinematics.
+- TCISensitivity.m: coverage geometry metrics across TCI pipeline
+  settings.
 
-If you use this code, please cite the manuscript above and the CircStat toolbox if the nematic alignment analysis is used:
+Comparison and statistics
 
-> Berens P. (2009). CircStat: A MATLAB toolbox for circular statistics. *Journal of Statistical Software*, 31(10).
+- StrainDataset.m: the metrics of all replicates of one strain or
+  simulation set.
+- StrainComparison.m: N2 against npr-1, in experiments and in simulations.
+- StatisticsLogger.m: logs every reported statistic to
+  manuscript_statistics.csv.
 
----
+Annotation of the experimental videos
 
-## License
+- GUIforRegionMarking.m: marks the food patch outline (videoData.mat).
+- WavesSpeedGUI.m: marks the start and end positions of the wave, for the
+  experimental wave speed (wavesSpeedsAnnotations.mat).
 
-MIT License. See `LICENSE` for details.
+Infrastructure
+
+- DataManager.m: data paths, bulk data generation and the supplementary
+  movies.
+- utils: helper functions, among them osPath and Path (paths),
+  DatasetProcessor (batch processing of folders), ImageFolderReader and
+  FlatFieldCorrector (reading and flat-field correcting frames),
+  maxInscribedDisk (the maximal inscribed disk behind both bulkiness
+  metrics), permTest (permutation tests) and the plotting helpers.
+
+
+Names in the code
+-----------------
+
+Some names in the code predate the terms of the paper:
+
+- DA609 is the npr-1 strain, npr-1(ad609). In the simulations, the N2 and
+  DA609 sets are the PD = 6 and PD = 12 sets.
+- optimalDensity (Sim.m) is PD, the preferred local density;
+  directionality is the angular noise (±45° by default).
+- MIR, the maximal inscribed radius, is TCI bulkiness; waveMeanMIRs is
+  wave bulkiness.
+- largeHoleArea5 is large hole area (the fifth-largest hole).
+- waveSpeedManual is the wave speed from annotated positions
+  (experiments), waveSpeedTotal the automated estimate (simulations).
+- Network metrics are the coverage geometry metrics.
+- Faked datasets (fakedDataset, createFakedDataset) are simulated datasets
+  with the structure of the experimental one.
+- AF and AFA files hold an AllFrames object (a TCI) and an
+  AllFramesAnalyzer object (its metrics).
+
+
+Citation
+--------
+
+If you use this code, please cite the paper above. The alignment analysis
+uses CircStat: Berens, P. CircStat: a MATLAB toolbox for circular
+statistics. J. Stat. Softw. 31, 1-21 (2009).

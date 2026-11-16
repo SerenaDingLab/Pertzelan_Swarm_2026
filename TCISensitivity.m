@@ -2,10 +2,10 @@ classdef TCISensitivity
     % TCISensitivity  Generate, load, and plot TCI pipeline sensitivity data.
     %
     % The three representative cases are defined in DataManager:
-    %   SENSITIVITY_CASE_NAMES  — subfolder names  (DA609, N2MIR, N2Hole)
-    %   SENSITIVITY_CASE_LABELS — display labels
-    %   ROOT_SENSITIVITY_AF     — AllFrames output root
-    %   ROOT_SENSITIVITY_AFA    — AllFramesAnalyzer output root
+    %   TCI_SENSITIVITY_CASE_NAMES  — subfolder names  (DA609, N2MIR, N2Hole)
+    %   TCI_SENSITIVITY_CASE_LABELS — display labels
+    %   ROOT_TCI_SENSITIVITY_AF     — AllFrames output root
+    %   ROOT_TCI_SENSITIVITY_AFA    — AllFramesAnalyzer output root
     %
     % Typical workflow:
     %   TCISensitivity.generate();          % run once; slow
@@ -40,9 +40,9 @@ classdef TCISensitivity
             
             vidPaths  = DataManager.VID_SURABHI + "\" + TCISensitivity.SOURCE_AF_RELPATHS;
             %afPaths   = DataManager.AF_SURABHI + "\" + TCISensitivity.SOURCE_AF_RELPATHS;
-            afRoot    = DataManager.ROOT_SENSITIVITY_AF;
-            afaRoot   = DataManager.ROOT_SENSITIVITY_AFA;
-            caseNames = DataManager.SENSITIVITY_CASE_NAMES;
+            afRoot    = DataManager.ROOT_TCI_SENSITIVITY_AF;
+            afaRoot   = DataManager.ROOT_TCI_SENSITIVITY_AFA;
+            caseNames = DataManager.TCI_SENSITIVITY_CASE_NAMES;
             sourceNames = TCISensitivity.SOURCE_AF_RELPATHS;
             mbs       = TCISensitivity.SWEEP_PARAMS(1,:);
             dss       = TCISensitivity.SWEEP_PARAMS(2,:);
@@ -62,7 +62,10 @@ classdef TCISensitivity
                 end
             end
             
-            DatasetProcessor.createProcessedDataset(afRoot, afaRoot, ".mat", @dm.generateAFA);
+            % DatasetProcessor.createProcessedDataset(afRoot, afaRoot, ".mat", @dm.generateAFA);
+            dp = DatasetProcessor();
+            dp.createProcessedDataset(afRoot, afaRoot, ".mat", ...
+                @(p,o,pc) dm.generateAFA(p, o, pc, true));
         end
         
         function d = loadData(mode)
@@ -74,11 +77,11 @@ classdef TCISensitivity
             
             d.metrics      = ["largeHoleArea5", "largestDiscRadius"];
             d.metricLabels = ["Large hole area (mm²)", "TCI bulkiness (mm)"];
-            d.caseNames    = DataManager.SENSITIVITY_CASE_NAMES;
-            d.caseLabels   = DataManager.SENSITIVITY_CASE_LABELS;
-            d.caseColors   = [0.00 0.45 0.70;   % DA609
-                0.55 0.10 0.55;   % N2 large holes
-                0.90 0.40 0.10];  % N2 large bulkiness
+            d.caseNames    = DataManager.TCI_SENSITIVITY_CASE_NAMES;
+            d.caseLabels   = DataManager.TCI_SENSITIVITY_CASE_LABELS;
+            d.caseColors   = [0.85 0.33 0.10;   % DA609
+                0.05 0.25 0.55;   % N2 large holes
+                0.35 0.65 0.90];  % N2 large bulkiness
             d.mode = mode;
             
             if mode == "res"
@@ -95,7 +98,7 @@ classdef TCISensitivity
                 error("unknown mode: " + mode);
             end
             
-            afaRoot  = DataManager.ROOT_SENSITIVITY_AFA;
+            afaRoot  = DataManager.ROOT_TCI_SENSITIVITY_AFA;
             expr     = '[^\d](\d+)_(\d+)[^\d]';
             nCases   = numel(d.caseNames);
             nMetrics = numel(d.metrics);
@@ -164,7 +167,7 @@ classdef TCISensitivity
                     
                     isDefault = (x == d.defaultX);
                     if any(isDefault)
-                        scatter(ax, x(isDefault), y(isDefault), 120, 'r', 'o', ...
+                        scatter(ax, x(isDefault), y(isDefault), 120, 'k', 'o', ...
                             'LineWidth', 1.5, 'MarkerFaceColor', 'none');
                         
                         valAtDefault = y(isDefault);
@@ -180,7 +183,7 @@ classdef TCISensitivity
                             valAtMin = y(x == xMin);
                             logger.logDescriptive(figRef, mKey + "_atMinX", ...
                                 d.caseLabels(iC) + " — value at min x / fold-change from default", ...
-                                valAtMin, valAtDefault / valAtMin, d.metricLabels(iM), ...
+                                valAtMin, valAtMin / valAtDefault, d.metricLabels(iM), ...
                                 "mode=" + mode + "; min " + d.xLabel + "=" + xMin);
                         end
                         
@@ -232,7 +235,7 @@ classdef TCISensitivity
                 legendHandles(i) = plot(axLegend, NaN, NaN, '-', ...
                     'LineWidth', 1.5, 'Color', d.caseColors(i,:));
             end
-            legend(axLegend, legendHandles, d.caseLabels, 'Location','best', 'Interpreter','none');
+            legend(axLegend, legendHandles, replace(d.caseLabels, "npr-1", "\itnpr-1\rm"), "Location", "best");
             set(axLegend, 'Visible','off');
         end
     end

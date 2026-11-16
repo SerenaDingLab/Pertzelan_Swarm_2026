@@ -1,11 +1,12 @@
 %% aa_crop_definitions.m
 pf = PanelFormatter();
 
-%RECTS.allFramesSimPanel = [653 323 564 329];
 RECTS.allFramesSimPanel = [653 323 555 329];
+RECTS.afaSimPanel       = [219 262 847 493];
 DEFS = struct();
 pxPerMmExp = 30;
 pxPerMmSim = 20;
+pxPerMmSimAfa = 30;
 
 %% Figure 1
 DEFS.fig1b_i_screenshot_resv = entry("image", osPath("Surabhi\AxioZoom\Dataset1_15_wurmuration\ProcessedVideos\BRIGHTFIELD_TIFF\DA609\20240426\DA609_8K_OMG2_14K_20240426_01\DA609_8K+OMG2_14K_26_4_24_15CM -01_t0001.tif", Path.FINAL_DATASETS), 0, [1 11 2048 1484], "auto", "phase i snapshot", 1, pxPerMmExp, []);
@@ -23,23 +24,26 @@ DEFS.fig1c_x_tci_DA609      = entry("image", osPath("Assaf\articleDataEllipse\Su
 %% Figure 2
 DEFS.fig2a_i_sim_sanpshot1           = entry("video", osPath("Assaf\articleDataEllipse\gradNWorms\videos\sim.fakedParam.nWorms.5000.avi"),                                                        1,    [4   6  594  589], "auto", "sim snapshot t=0",      1, pxPerMmSim, []);
 DEFS.fig2b_i_sim_tci_example         = entry("image", osPath("Assaf\articleDataEllipse\fakedDataset\AF\DA609\1\od12_1_allFrames.png"),                                                           0, "allFramesSimPanel",    "auto", "sim TCI example",        1, pxPerMmSim, []);
-DEFS.fig2d_i_sim_elongated_sanpshot  = entry("video", osPath("Assaf\articleDataEllipse\SimElongation\elongatedRoundComparison\elongated.avi"),                                                 2925,  [416 175  179  242], "auto", "sim elongated wave",     2, pxPerMmSim, []);
-DEFS.fig2e_sim_tci_no_dwelling       = entry("image", osPath("Assaf\articleDataEllipse\gradRoamingDwelling\1500\AF\nWorms.1500.avgRoamingSteps.1e+20.avgDwellingSteps.1e-20_allFrames.png"),    0, "allFramesSimPanel",    "auto", "sim TCI no dwelling",    1, pxPerMmSim, []);
-DEFS.fig2f_sim_tci_no_PD             = entry("image", osPath("Assaf\articleDataEllipse\simNoOD\AF\noOptimalDensity_allFrames.png"),                                                              0,  "allFramesSimPanel", "auto", "sim TCI no PD",          1, pxPerMmSim, []);
-DEFS.fig2g_i_sim_network             = entry("video", osPath("Assaf\articleDataEllipse\simDynamicNetworks\5000\nWorms.5000.optimalDensity.12.avi"),                                              37,  [17 208  113  177], "auto", "sim network i",          1, pxPerMmSim, []);
-DEFS.fig2g_ii_sim_network            = entry("video", osPath("Assaf\articleDataEllipse\simDynamicNetworks\5000\nWorms.5000.optimalDensity.12.avi"),                                             122,  [17 208  113  177], "auto", "sim network ii",         1, [], []);
-DEFS.fig2g_iii_sim_network           = entry("video", osPath("Assaf\articleDataEllipse\simDynamicNetworks\5000\nWorms.5000.optimalDensity.12.avi"),                                             221,  [17 208  113  177], "auto", "sim network iii",        1, [], []);
 
 %% Figure 3
-DEFS.fig3b_N2_wave       = entry("image", osPath("Assaf\articleDataEllipse\wavesExamples\N2.png"),                                                                         0, [395  54  248  476], "auto", "N2 wave example",   1, pxPerMmExp, []);
-DEFS.fig3b_DA609_wave    = entry("image", osPath("Assaf\articleDataEllipse\wavesExamples\DA609.png"),                                                                      0, [449  70  169  363], "auto", "DA609 wave example", 1, pxPerMmExp, []);
-DEFS.fig3d_i_tci_TCI_hole   = entry("image", osPath("Assaf\articleDataEllipse\Surabhi\AFA\N2\20240817\N2_20K+OMG10_1K_17_8_24-01af_holes.png"),    0, [250  47 1357 1170], "auto", "TCI N2 hole",    1, pxPerMmExp, []);
-DEFS.fig3d_ii_tci_TCI_MIR   = entry("image", osPath("Assaf\articleDataEllipse\Surabhi\AFA\N2\20240925\N2_20K_OMG10_1K_20240925-02af_holes.png"),   0, [250  42 1357 1160], "auto", "TCI N2 MIR",     1, pxPerMmExp, []);
-DEFS.fig3d_iii_tci_TCI_DA609 = entry("image", osPath("Assaf\articleDataEllipse\Surabhi\AFA\DA609\20240426\DA609_8K_OMG2_14K_20240426_01af_holes.png"), 0, [353  51  454  480], "auto", "TCI DA609",  1, pxPerMmExp, []);
+DEFS.fig3a_i_sim_elongated_sanpshot  = entry("video", osPath("Assaf\articleDataEllipse\SimElongation\elongatedRoundComparison\elongated.avi"),                                                 2925,  [416 175  179  242], "auto", "sim elongated wave",     2, pxPerMmSim, []);
+DEFS.fig3b_sim_tci_no_dwelling       = entry("image", osPath("Assaf\articleDataEllipse\gradRoamingDwelling\1500\AF\nWorms.1500.avgRoamingSteps.1e+20.avgDwellingSteps.1e-20_allFrames.png"),    0, "allFramesSimPanel",    "auto", "sim TCI no dwelling",    1, pxPerMmSim, []);
+DEFS.fig3c_sim_tci_no_PD             = entry("image", osPath("Assaf\articleDataEllipse\simNoOD\AF\noOptimalDensity_allFrames.png"),                                                              0,  "allFramesSimPanel", "auto", "sim TCI no PD",          1, pxPerMmSim, []);
+DEFS.fig3d_i_sim_network             = entry("video", osPath("Assaf\articleDataEllipse\simDynamicNetworks\5000\nWorms.5000.optimalDensity.12.avi"),                                              37,  [17 208  113  177], "auto", "sim network i",          1, pxPerMmSim, []);
+DEFS.fig3d_ii_sim_network            = entry("video", osPath("Assaf\articleDataEllipse\simDynamicNetworks\5000\nWorms.5000.optimalDensity.12.avi"),                                             122,  [17 208  113  177], "auto", "sim network ii",         1, [], []);
+DEFS.fig3d_iii_sim_network           = entry("video", osPath("Assaf\articleDataEllipse\simDynamicNetworks\5000\nWorms.5000.optimalDensity.12.avi"),                                             221,  [17 208  113  177], "auto", "sim network iii",        1, [], []);
 
 %% Figure 4
-DEFS.fig4c_i_low_popSizes_snapshot   = entry("image", osPath("Assaf\articleDataEllipse\gradNWorms\AF\sim.fakedParam.nWorms.1000_allFrames.png"),                    0, "allFramesSimPanel", "auto", "pop size 1000",      1, pxPerMmSim, []);
-DEFS.fig4c_ii_high_popSizes_snapshot  = entry("image", osPath("Assaf\articleDataEllipse\gradNWorms\AF\sim.fakedParam.nWorms.5000_allFrames.png"),                    0, "allFramesSimPanel", "auto", "pop size 5000",      1, [], []);
+DEFS.fig4b_N2_wave       = entry("image", osPath("Assaf\articleDataEllipse\wavesExamples\N2.png"),                                                                         0, [395  54  248  476], "auto", "N2 wave example",   1, pxPerMmExp, []);
+DEFS.fig4b_DA609_wave    = entry("image", osPath("Assaf\articleDataEllipse\wavesExamples\DA609.png"),                                                                      0, [449  70  169  363], "auto", "DA609 wave example", 1, pxPerMmExp, []);
+
+%% Figure 5
+DEFS.fig4d_i_tci_TCI_hole    = entry("image", osPath("Assaf\articleDataEllipse\Surabhi\AFA\N2\20240817\N2_20K+OMG10_1K_17_8_24-01af_holes.png"),        0, [250  47 1357 1170], "auto", "TCI N2 hole",  1, pxPerMmExp, []);
+DEFS.fig4d_ii_tci_TCI_MIR    = entry("image", osPath("Assaf\articleDataEllipse\Surabhi\AFA\N2\20240925\N2_20K_OMG10_1K_20240925-02af_holes.png"),       0, [250  42 1357 1160], "auto", "TCI N2 MIR",   1, pxPerMmExp, []);
+DEFS.fig4d_iii_tci_TCI_DA609 = entry("image", osPath("Assaf\articleDataEllipse\Surabhi\AFA\DA609\20240426\DA609_8K_OMG2_14K_20240426_01af_holes.png"),  0, [353  51  454  480], "auto", "TCI DA609",    1, pxPerMmExp, []);
+
+DEFS.fig5c_i_axis_highHoles  = entry("image", osPath("Assaf\articleDataEllipse\paramsSensitivity\directionality_minus20\rep1\AFA\directionality_minus20.rep1_holes.png"), 0, "afaSimPanel", "auto", "directionality -20%", 1, pxPerMmSimAfa, []);
+DEFS.fig5c_ii_axis_highMIR   = entry("image", osPath("Assaf\articleDataEllipse\paramsSensitivity\directionality_plus20\rep1\AFA\directionality_plus20.rep1_holes.png"),   0, "afaSimPanel", "auto", "directionality +20%", 1, pxPerMmSimAfa, []);
 
 %% Supplementary Figure S1
 DEFS.figS1a_tci_Others = entry("image", osPath("Assaf\articleDataEllipse\SurabhiAll\AF\Dataset2_15_wavewidth_test\ProcessedVideos\N2\20240911\N2_20K_OMG10_1K_SNAKE_20240911-02_allFrames.png"),                                      0, [297 106 1052  763], "auto", "other a", 1, pxPerMmExp, []);
@@ -63,7 +67,18 @@ DEFS.figS3k_tci_sensitivity = entry("image", osPath("Assaf\articleDataEllipse\TC
 DEFS.figS3l_tci_sensitivity = entry("image", osPath("Assaf\articleDataEllipse\TCISensitivity\AFA\N2MIR\af6_30_holes.png"),  0, [255  47 1352 1157], "auto", "sensitivity l", 1, pxPerMmExp, []);
 DEFS.figS3m_tci_sensitivity = entry("image", osPath("Assaf\articleDataEllipse\TCISensitivity\AFA\N2Hole\af6_30_holes.png"), 0, [250  47 1364 1162], "auto", "sensitivity m", 1, 30, []);
 
+%% Supplementary Figure S5 — parameter sensitivity (a: composites at the largest-effect perturbations)
+sensRoot = "Assaf\articleDataEllipse\paramsSensitivity\";
+DEFS.figS5b_i_tci_default      = entry("image", osPath(sensRoot+"default\rep1\AF\default.rep1_allFrames.png"),                               0, "allFramesSimPanel", "auto", "default",            1, pxPerMmSim, []);
+DEFS.figS5a_ii_tci_scent_low   = entry("image", osPath(sensRoot+"scentThreshold_minus20\rep1\AF\scentThreshold_minus20.rep1_allFrames.png"), 0, "allFramesSimPanel", "auto", "odor threshold -20%", 1, pxPerMmSim, []);
+DEFS.figS5a_iii_tci_scent_high = entry("image", osPath(sensRoot+"scentThreshold_plus20\rep1\AF\scentThreshold_plus20.rep1_allFrames.png"),   0, "allFramesSimPanel", "auto", "odor threshold +20%", 1, pxPerMmSim, []);
+DEFS.figS5a_iv_tci_ang_low     = entry("image", osPath(sensRoot+"directionality_minus20\rep1\AF\directionality_minus20.rep1_allFrames.png"), 0, "allFramesSimPanel", "auto", "angular noise -20%",  1, pxPerMmSim, []);
+DEFS.figS5a_v_tci_ang_high     = entry("image", osPath(sensRoot+"directionality_plus20\rep1\AF\directionality_plus20.rep1_allFrames.png"),   0, "allFramesSimPanel", "auto", "angular noise +20%",  1, pxPerMmSim, []);
+
+
+%% do the actual cropping
 crops = pf.processImagesAndVideos(DEFS, RECTS);
+
 
 %% ── local helper ──────────────────────────────────────────────────────────
 function s = entry(type, src, frame, rect, saveAs, label, nStack, pxPerMm, hierarchy)

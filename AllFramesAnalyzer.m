@@ -9,6 +9,8 @@ classdef AllFramesAnalyzer < handle
         wormsOnFoodBB;
         bw;
         
+        leftCropFraction = []; % P2 MIR bias-cancelling: exclude leftmost fraction of the patch (the seeded front band); [] = no crop
+        
         holes;
         bordersHoles;
         bigHoles
@@ -71,7 +73,8 @@ classdef AllFramesAnalyzer < handle
         waveSpeedManual = [];
     end
     methods
-        function obj = AllFramesAnalyzer(afPath, OtsuThreshFactor, holesAreaLowerBound, pxPerMM, isManualFilter)
+        function obj = AllFramesAnalyzer(afPath, OtsuThreshFactor, holesAreaLowerBound, pxPerMM, isManualFilter, leftCropFraction)
+            %function obj = AllFramesAnalyzer(afPath, OtsuThreshFactor, holesAreaLowerBound, pxPerMM, isManualFilter)
             obj.afPath = afPath;
             if isfile(obj.afPath)
                 res = load(obj.afPath);
@@ -97,11 +100,15 @@ classdef AllFramesAnalyzer < handle
             if nargin >= 5 && ~isempty(isManualFilter)
                 obj.isManualFilter = isManualFilter;
             end
+            if nargin >= 6 && ~isempty(leftCropFraction)
+                obj.leftCropFraction = leftCropFraction;
+            end
             obj.baseImage = obj.af.allFramesImg;
             
             if ~isempty(obj.af.coordinatesFood)
                 obj.updateManualFields();
                 obj.createFoodMask();
+                obj.applyLeftCrop(); % only for the wave front SI correction
                 obj.getHoles();
                 %obj.updateHoleProperties();
                 obj.assortHoles();
@@ -447,6 +454,21 @@ classdef AllFramesAnalyzer < handle
             obj.wormsOnFoodBB = stats.BoundingBox;
         end
         
+        function applyLeftCrop(obj)
+            % P2 MIR bias-cancelling: exclude the leftmost fraction of the food patch
+            % (the seeded front band in the start-as-front control) from foodMask, so all
+            % downstream metrics (holes, MIR) are computed on the developed wave only.
+            if isempty(obj.leftCropFraction)
+                return
+            end
+            cols = find(any(obj.foodMask, 1));
+            if isempty(cols)
+                return
+            end
+            patchWidth = cols(end) - cols(1) + 1;
+            cutTo = cols(1) + round(obj.leftCropFraction * patchWidth) - 1;
+            obj.foodMask(:, 1:min(cutTo, size(obj.foodMask, 2))) = false;
+        end
         function areasSkel = updateSkelHolesProps(obj)
             obj.createSkelFromHoles();
             %obj.skel = bwskel(obj.wormsOnFoodMask, "MinBranchLength", 9999999); % all branches
@@ -809,7 +831,7 @@ classdef AllFramesAnalyzer < handle
             %obj.largestSquare = SquareBasedAnalyzer.getLargestSquare(obj.wormsOnFoodMask,0.01); % can be very low tolerance as I already cleaned the holes.
             %obj.largestSquareArea = double((obj.largestSquare(3) * obj.largestSquare(4)))/obj.pxPerMM^2;
             [obj.largestDiscCenter,obj.largestDiscRadius] = maxInscribedDisk(obj.wormsOnFoodMask, obj.holesAreaLowerBound);
-           obj.largestDiscRadius = obj.largestDiscRadius/obj.pxPerMM;
+            obj.largestDiscRadius = obj.largestDiscRadius/obj.pxPerMM;
             %[bimMap, obj.bimScore] = residualBimSimple(obj.baseImage, obj.foodMask, wSmall, "median");
             [bimMap, obj.bimScore] = residualBimSimple(obj.baseImage, obj.wormsOnFoodMask, 9, "median");
             %obj.bimScore = mean(max(obj.baseImage(obj.wormsOnFoodMask), 1 - obj.baseImage(obj.wormsOnFoodMask)));
@@ -858,10 +880,13 @@ classdef AllFramesAnalyzer < handle
                 obj.waveEndCoord = obj.waveStartCoordManual;
                 obj.waveSpeedTotal = obj.waveSpeedManual;
             end
+            if nargin >= 6 && ~isempty(leftCropFraction)
+                obj.leftCropFraction = leftCropFraction;
+            end
             distPX = obj.waveEndCoord(2) - obj.waveStartCoord(2);
             framesDiff = obj.waveEndFrame - obj.waveStartFrame;
             fps = 0.1; % todo better
-            obj.waveSpeedTotal = (distPX / obj.pxPerMM) * fps / framesDiff * 3600; 
+            obj.waveSpeedTotal = (distPX / obj.pxPerMM) * fps / framesDiff * 3600;
             
             % obj.waveSpeedTotal = (obj.waveEndCoord(2) - obj.waveStartCoord(2)) / ...
             %     (obj.waveEndFrame - obj.waveStartFrame); % todo convert to real units with pxPerMM and fps

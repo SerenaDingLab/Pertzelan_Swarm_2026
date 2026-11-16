@@ -1,14 +1,16 @@
 classdef StatisticsLogger < handle
     % StatisticsLogger - Centralized statistics logging for manuscript
     %
+    % The table schema is defined once, in defaultRow(). Each log* method
+    % sets only the fields it knows; everything else takes the default.
+    %
     % Usage:
-    %   logger = StatisticsLogger();  % Creates/loads stats table
-    %   logger.logTwoGroup('Fig3a_waveSpeed', 'waveSpeedManual', ...
-    %       'exp N2', 16.45, 2.96, 10, 'exp DA609', 10.43, 3.93, 10, ...
-    %       'Permutation', 0.0006, '[VERIFY]');
-    %   logger.logCorrelation('Fig4a_popSize', 'largestDiscRadius', ...
-    %       'nWorms', 0.9727, 1.23e-06, 11);
-    %   logger.exportToCSV('statistics_table.csv');
+    %   logger = StatisticsLogger();
+    %   logger.logTwoGroup("Fig4_waveSpeed", "waveSpeedManual", ...
+    %       "exp N2", 16.45, 2.96, 14, "exp npr-1", 10.43, 3.93, 8, ...
+    %       "Permutation", 0.007, "mm/h", "", "exp_wave");
+    %   logger.applyBonferroni();
+    %   logger.exportToCSV();
     
     properties
         statsTable table
@@ -17,7 +19,6 @@ classdef StatisticsLogger < handle
     
     methods
         function obj = StatisticsLogger(filepath)
-            % Constructor - loads existing table or creates new one
             if nargin > 0
                 obj.filepath = filepath;
             end
@@ -25,259 +26,214 @@ classdef StatisticsLogger < handle
             if isfile(obj.filepath)
                 loaded = load(obj.filepath);
                 obj.statsTable = loaded.statsTable;
-                fprintf('Loaded existing statistics table: %d rows\n', height(obj.statsTable));
+                disp("Loaded existing statistics table: " + height(obj.statsTable) + " rows");
             else
-                obj.statsTable = obj.createEmptyTable();
-                fprintf('Created new statistics table\n');
+                obj.statsTable = StatisticsLogger.createEmptyTable();
+                disp("Created new statistics table");
             end
         end
         
         function logTwoGroup(obj, figRef, metric, ...
                 group1Name, group1Mean, group1SD, group1N, ...
                 group2Name, group2Mean, group2SD, group2N, ...
-                testType, pValue, units, notes)
-            % Log two-group comparison (e.g., N2 vs DA609)
-            %
-            % Example:
-            %   logger.logTwoGroup('Fig3a_waveSpeed', 'waveSpeedManual', ...
-            %       'exp N2', 16.45, 2.96, 10, 'exp DA609', 10.43, 3.93, 10, ...
-            %       'Permutation', 0.0006, 'μm/s', '');
-            
+                testType, pValue, units, notes, family, effectSize)
+            % Two-group comparison (e.g. N2 vs npr-1).
+            % family tags rows that are Holm-adjusted together; "" = not adjusted.
             if nargin < 14, units = ""; end
             if nargin < 15, notes = ""; end
+            if nargin < 16, family = ""; end
+            if nargin < 17, effectSize = NaN; end
             
-            % Create row as struct, then convert to table
-            newRow = struct();
-            newRow.FigureRef = string(figRef);
-            newRow.AnalysisType = "TwoGroup";
-            newRow.Metric = string(metric);
-            newRow.Group1Name = string(group1Name);
-            newRow.Group1Mean = double(group1Mean);
-            newRow.Group1SD = double(group1SD);
-            newRow.Group1N = double(group1N);
-            newRow.Group2Name = string(group2Name);
-            newRow.Group2Mean = double(group2Mean);
-            newRow.Group2SD = double(group2SD);
-            newRow.Group2N = double(group2N);
-            newRow.TestType = string(testType);
-            newRow.TestStatistic = NaN;
-            newRow.PValue = double(pValue);
-            newRow.EffectSize = NaN;
-            newRow.Units = string(units);
-            newRow.Notes = string(notes);
-            newRow.Timestamp = datetime('now');
+            r.FigureRef = string(figRef);
+            r.AnalysisType = "TwoGroup";
+            r.Metric = string(metric);
+            r.Group1Name = string(group1Name);
+            r.Group1Mean = group1Mean;
+            r.Group1SD = group1SD;
+            r.Group1N = group1N;
+            r.Group2Name = string(group2Name);
+            r.Group2Mean = group2Mean;
+            r.Group2SD = group2SD;
+            r.Group2N = group2N;
+            r.TestType = string(testType);
+            r.PValue = pValue;
+            r.AdjustmentFamily = string(family);
+            r.EffectSize = effectSize;
+            r.Units = string(units);
+            r.Notes = string(notes);
+            obj.addRow(r);
             
-            % Convert struct to table
-            newRow = struct2table(newRow);
-            
-            obj.addOrUpdateRow(newRow);
-            obj.save();
-            
-            fprintf('✓ Logged: %s | %s vs %s | p = %.4g\n', ...
-                figRef, group1Name, group2Name, pValue);
+            disp("Logged: " + figRef + " | " + group1Name + " vs " + group2Name + " | p = " + pValue);
         end
         
         function logCorrelation(obj, figRef, metric1, metric2, ...
-                rho, pValue, n, units1, units2, notes)
-            % Log correlation analysis (e.g., gradient effects)
-            %
-            % Example:
-            %   logger.logCorrelation('Fig4a_popSize', 'largestDiscRadius', ...
-            %       'nWorms', 0.9727, 1.23e-06, 11, 'pixels', 'worms');
-            
+                rho, pValue, n, units1, units2, notes, family, testType)
             if nargin < 8, units1 = ""; end
             if nargin < 9, units2 = ""; end
             if nargin < 10, notes = ""; end
+            if nargin < 11, family = ""; end
+            if nargin < 12, testType = "Spearman"; end
             
-            % Create row as struct, then convert to table
-            newRow = struct();
-            newRow.FigureRef = string(figRef);
-            newRow.AnalysisType = "Correlation";
-            newRow.Metric = string(metric1) + " vs " + string(metric2);
-            newRow.Group1Name = string(metric1);
-            newRow.Group2Name = string(metric2);
-            newRow.Group1Mean = NaN;
-            newRow.Group1SD = NaN;
-            newRow.Group1N = double(n);
-            newRow.Group2Mean = NaN;
-            newRow.Group2SD = NaN;
-            newRow.Group2N = NaN;
-            newRow.TestType = "Spearman";
-            newRow.TestStatistic = double(rho);
-            newRow.PValue = double(pValue);
-            newRow.EffectSize = NaN;
-            newRow.Units = string(units1) + " vs " + string(units2);
-            newRow.Notes = string(notes);
-            newRow.Timestamp = datetime('now');
+            r.FigureRef = string(figRef);
+            r.AnalysisType = "Correlation";
+            r.Metric = string(metric1) + " vs " + string(metric2);
+            r.Group1Name = string(metric1);
+            r.Group1N = n;
+            r.Group2Name = string(metric2);
+            r.TestType = string(testType);
+            r.TestStatistic = rho;
+            r.PValue = pValue;
+            r.AdjustmentFamily = string(family);
+            r.Units = string(units1) + " vs " + string(units2);
+            r.Notes = string(notes);
+            obj.addRow(r);
             
-            % Convert struct to table
-            newRow = struct2table(newRow);
-            
-            obj.addOrUpdateRow(newRow);
-            obj.save();
-            
-            fprintf('✓ Logged: %s | %s vs %s | ρ = %.4f, p = %.4g\n', ...
-                figRef, metric1, metric2, rho, pValue);
+            disp("Logged: " + figRef + " | " + metric1 + " vs " + metric2 + ...
+                " | rho = " + rho + ", p = " + pValue);
         end
         
         function logDescriptive(obj, figRef, metric, description, ...
                 value1, value2, units, notes, pValue)
-            % Log descriptive statistics (e.g., angular distributions)
-            %
-            % Example:
-            %   logger.logDescriptive('Fig2c_angular_elongated', ...
-            %       'nematic_alignment', 'Before/After r-value', ...
-            %       0.021, 0.512, 'mean resultant length', ...
-            %       'Elongated agents, n=10234 interactions');
-            
             if nargin < 7, units = ""; end
             if nargin < 8, notes = ""; end
-            if nargin < 9, pValue = NaN; end           % add this
+            if nargin < 9, pValue = NaN; end
             
-            % Create row as struct, then convert to table
-            newRow = struct();
-            newRow.FigureRef = string(figRef);
-            newRow.AnalysisType = "Descriptive";
-            newRow.Metric = string(metric);
-            newRow.Group1Name = string(description);
-            newRow.Group1Mean = double(value1);
-            newRow.Group1SD = double(value2);
-            newRow.Group1N = NaN;
-            newRow.Group2Name = "";
-            newRow.Group2Mean = NaN;
-            newRow.Group2SD = NaN;
-            newRow.Group2N = NaN;
-            newRow.TestType = "N/A";
-            newRow.TestStatistic = NaN;
-            newRow.PValue = double(pValue);
-            newRow.EffectSize = NaN;
-            newRow.Units = string(units);
-            newRow.Notes = string(notes);
-            newRow.Timestamp = datetime('now');
+            r.FigureRef = string(figRef);
+            r.AnalysisType = "Descriptive";
+            r.Metric = string(metric);
+            r.Group1Name = string(description);
+            r.Group1Mean = value1;
+            r.Group1SD = value2;
+            r.TestType = "N/A";
+            r.PValue = pValue;
+            r.Units = string(units);
+            r.Notes = string(notes);
+            obj.addRow(r);
             
-            % Convert struct to table
-            newRow = struct2table(newRow);
-            
-            obj.addOrUpdateRow(newRow);
-            obj.save();
-            
-            fprintf('✓ Logged: %s | %s | %s\n', figRef, metric, description);
+            disp("Logged: " + figRef + " | " + metric + " | " + description);
         end
         
         function logExceptionalTrends(obj, figRef, xMetric, yMetric, ...
                 totalN, exceptionalN, group1Name, group2Name, units, notes)
-            % Log exceptional trends analysis
-            %
-            % Example:
-            %   logger.logExceptionalTrends('Fig3c_holeVsMIR', ...
-            %       'largeHoleArea5', 'MIR', 10, 5, 'N2', 'DA609', ...
-            %       'mm² vs pixels', 'N2 shows bimodal pattern');
-            
             if nargin < 9, units = ""; end
             if nargin < 10, notes = ""; end
             
-            % Create row as struct, then convert to table
-            newRow = struct();
-            newRow.FigureRef = string(figRef);
-            newRow.AnalysisType = "ExceptionalTrends";
-            newRow.Metric = string(xMetric) + " vs " + string(yMetric);
-            newRow.Group1Name = string(group1Name) + " total";
-            newRow.Group1Mean = NaN;
-            newRow.Group1SD = NaN;
-            newRow.Group1N = double(totalN);
-            newRow.Group2Name = string(group1Name) + " exceptional";
-            newRow.Group2Mean = NaN;
-            newRow.Group2SD = NaN;
-            newRow.Group2N = double(exceptionalN);
-            newRow.TestType = "ExceptionalTrends";
-            newRow.TestStatistic = double(exceptionalN) / double(totalN); % Fraction exceptional
-            newRow.PValue = NaN;
-            newRow.EffectSize = NaN;
-            newRow.Units = string(units);
-            newRow.Notes = string(notes) + sprintf(" | Baseline: %s", group2Name);
-            newRow.Timestamp = datetime('now');
+            r.FigureRef = string(figRef);
+            r.AnalysisType = "ExceptionalTrends";
+            r.Metric = string(xMetric) + " vs " + string(yMetric);
+            r.Group1Name = string(group1Name) + " total";
+            r.Group1N = totalN;
+            r.Group2Name = string(group1Name) + " exceptional";
+            r.Group2N = exceptionalN;
+            r.TestType = "ExceptionalTrends";
+            r.TestStatistic = exceptionalN / totalN;
+            r.Units = string(units);
+            r.Notes = string(notes) + " | Baseline: " + string(group2Name);
+            obj.addRow(r);
             
-            % Convert struct to table
-            newRow = struct2table(newRow);
-            
-            obj.addOrUpdateRow(newRow);
-            obj.save();
-            
-            fprintf('✓ Logged: %s | %d/%d exceptional (%.1f%%)\n', ...
-                figRef, exceptionalN, totalN, 100*exceptionalN/totalN);
+            disp("Logged: " + figRef + " | " + exceptionalN + "/" + totalN + " exceptional");
         end
         
+          function applyBonferroni(obj)
+            % Bonferroni-adjust p-values within each AdjustmentFamily. Idempotent.
+            fams = unique(obj.statsTable.AdjustmentFamily);
+            fams(fams == "") = [];
+            for f = fams.'
+                idx = obj.statsTable.AdjustmentFamily == f;
+                p = obj.statsTable.PValue(idx);
+                if any(isnan(p))
+                    error("family " + f + " contains a NaN p-value");
+                end
+                obj.statsTable.PValueAdjusted(idx) = min(p * numel(p), 1);
+            end
+            obj.save();
+            disp("Bonferroni applied to " + numel(fams) + " families");
+          end
+
         function exportToCSV(obj, filepath)
-            % Export statistics table to CSV for easy viewing
             if nargin < 2
                 filepath = "manuscript_statistics.csv";
             end
             writetable(obj.statsTable, filepath);
-            fprintf('✓ Exported to: %s\n', filepath);
+            disp("Exported to: " + filepath);
         end
         
         function displaySummary(obj)
-            % Display summary of logged statistics
-            fprintf('\n=== STATISTICS SUMMARY ===\n');
-            fprintf('Total entries: %d\n', height(obj.statsTable));
-            fprintf('\nBy analysis type:\n');
-            types = groupcounts(obj.statsTable, 'AnalysisType');
-            disp(types);
-            fprintf('\nBy figure:\n');
-            figs = groupcounts(obj.statsTable, 'FigureRef');
-            disp(figs);
-            fprintf('=========================\n\n');
+            disp("=== STATISTICS SUMMARY ===");
+            disp("Total entries: " + height(obj.statsTable));
+            disp(groupcounts(obj.statsTable, "AnalysisType"));
+            disp(groupcounts(obj.statsTable, "FigureRef"));
         end
         
         function T = getByFigure(obj, figRef)
-            % Get all rows for a specific figure
             T = obj.statsTable(obj.statsTable.FigureRef == figRef, :);
         end
         
         function save(obj)
-            % Save table to MAT file
             statsTable = obj.statsTable; %#ok<NASGU>
-            save(obj.filepath, 'statsTable', '-v7.3');
+            save(obj.filepath, "statsTable", "-v7.3");
         end
     end
     
     methods (Access = private)
-        function T = createEmptyTable(obj)
-            % Create empty table with proper structure
-            T = table();
-            T.FigureRef = string.empty(0,1);
-            T.AnalysisType = string.empty(0,1);
-            T.Metric = string.empty(0,1);
-            T.Group1Name = string.empty(0,1);
-            T.Group1Mean = double.empty(0,1);
-            T.Group1SD = double.empty(0,1);
-            T.Group1N = double.empty(0,1);
-            T.Group2Name = string.empty(0,1);
-            T.Group2Mean = double.empty(0,1);
-            T.Group2SD = double.empty(0,1);
-            T.Group2N = double.empty(0,1);
-            T.TestType = string.empty(0,1);
-            T.TestStatistic = double.empty(0,1);
-            T.PValue = double.empty(0,1);
-            T.EffectSize = double.empty(0,1);
-            T.Units = string.empty(0,1);
-            T.Notes = string.empty(0,1);
-            T.Timestamp = NaT(0,1);
-        end
-        
-        function addOrUpdateRow(obj, newRow)
-            % Add new row or update existing row with same FigureRef + Metric
-            matchIdx = find(obj.statsTable.FigureRef == newRow.FigureRef & ...
-                obj.statsTable.Metric == newRow.Metric, 1);
+        function addRow(obj, fields)
+            % Merge the given fields onto the default row, then append or update.
+            row = StatisticsLogger.defaultRow();
+            for n = string(fieldnames(fields)).'
+                row.(n) = fields.(n);
+            end
+            row.Timestamp = datetime("now");
+            row = struct2table(row);
+            
+            matchIdx = find(obj.statsTable.FigureRef == row.FigureRef & ...
+                obj.statsTable.Metric == row.Metric, 1);
             
             if isempty(matchIdx)
-                % Append new row
-                obj.statsTable = [obj.statsTable; newRow];
+                obj.statsTable = [obj.statsTable; row];
             else
-                % Update existing row
-                obj.statsTable(matchIdx, :) = newRow;
-                fprintf('  (Updated existing entry)\n');
+                obj.statsTable(matchIdx, :) = row;
+                disp("  (Updated existing entry)");
             end
+            obj.save();
+        end
+    end
+    
+    methods (Static)
+        function row = defaultRow()
+            % Single source of truth for the table schema.
+            row.FigureRef = "";
+            row.AnalysisType = "";
+            row.Metric = "";
+            row.Group1Name = "";
+            row.Group1Mean = NaN;
+            row.Group1SD = NaN;
+            row.Group1N = NaN;
+            row.Group2Name = "";
+            row.Group2Mean = NaN;
+            row.Group2SD = NaN;
+            row.Group2N = NaN;
+            row.TestType = "";
+            row.TestStatistic = NaN;
+            row.PValue = NaN;
+            row.PValueAdjusted = NaN;
+            row.AdjustmentFamily = "";
+            row.EffectSize = NaN;
+            row.Units = "";
+            row.Notes = "";
+            row.Timestamp = NaT;
+        end
+        
+        function T = createEmptyTable()
+            T = struct2table(StatisticsLogger.defaultRow());
+            T = T([], :);
+        end
+        
+      
+        function g = hedgesG(a, b)
+            a = a(isfinite(a)); b = b(isfinite(b));
+            na = numel(a); nb = numel(b);
+            sp = sqrt(((na-1)*var(a) + (nb-1)*var(b)) / (na + nb - 2));
+            g = (mean(a) - mean(b)) / sp * (1 - 3/(4*(na + nb) - 9));
         end
     end
 end

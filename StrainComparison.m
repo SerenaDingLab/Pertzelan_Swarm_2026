@@ -14,6 +14,8 @@ classdef StrainComparison < handle
             "Dataset1_15_wurmuration\ProcessedVideos\BRIGHTFIELD_TIFF\N2\20240925\N2_20K_OMG10_1K_20240925-02af.mat", ...
             "Dataset1_15_wurmuration\ProcessedVideos\BRIGHTFIELD_TIFF\N2\20240817\N2_20K+OMG10_1K_17_8_24-01af.mat"];
         
+        repFronts;   % [N2, npr-1] representative fronts, kept for Figure 4e
+        fronts;      % per-trial fronts and tables: Supplementary Fig. 1b,c
     end
     methods
         function obj = StrainComparison(mode)
@@ -38,6 +40,12 @@ classdef StrainComparison < handle
                     % case "simAspectRatio"
                     %     obj.sdN2 = StrainDataset(osPath(obj.dm.ROOT_FAKED_DATASET_VAR_ASPECT_RATIO  +"\AFA\N2"), "N2");
                     %     obj.sdDA609 = StrainDataset(osPath(obj.dm.ROOT_FAKED_DATASET_VAR_ASPECT_RATIO+"\AFA\DA609"), "DA609");
+                case "simFront"
+                    obj.sdN2    = StrainDataset(osPath(obj.dm.ROOT_INIT_CONTROLS+"\front\AFA\N2"),    "N2");
+                    obj.sdDA609 = StrainDataset(osPath(obj.dm.ROOT_INIT_CONTROLS+"\front\AFA\DA609"), "DA609");
+                case "simOnFood"
+                    obj.sdN2    = StrainDataset(osPath(obj.dm.ROOT_INIT_CONTROLS+"\onFood\AFA\N2"),    "N2");
+                    obj.sdDA609 = StrainDataset(osPath(obj.dm.ROOT_INIT_CONTROLS+"\onFood\AFA\DA609"), "DA609");
                 otherwise
                     error("unknown mode: "+mode);
             end
@@ -78,7 +86,7 @@ classdef StrainComparison < handle
                 %"waveMeanWaveBimScores"?
             end
             labels  = ["(i)", "(ii)", "(iii)", "(iv)", "(v)", "(vi)"];
-            
+            unitMap = dictionary(["waveSpeedManual","waveMeanMIRs","largeHoleArea5","MIR"], ["mm/h","mm","mm²","mm"]);
             % Colour scheme: two hues × light/dark
             colors = [0.20 0.45 0.70;   % obj   N2
                 0.07 0.24 0.42;   % obj   DA609
@@ -123,14 +131,18 @@ classdef StrainComparison < handle
                 % Significance brackets (scaled data → correct y-placement)
                 % Significance brackets at a shared y so bars align across pairs
                 yShared = max([A; B; C; D]) * 1.10;
-                drawSigBracket(ax, 1, 2, A, B, yShared);
-                drawSigBracket(ax, 3, 4, C, D, yShared);
+                % drawSigBracket(ax, 1, 2, A, B, yShared);
+                % drawSigBracket(ax, 3, 4, C, D, yShared);
+                pAB = permTest(A, B);   % logged below; the stars show it adjusted within the pair
+                pCD = permTest(C, D);
+                sigBracket(ax, 1, 2, yShared, min(numel(metrics) * pAB, 1));
+                sigBracket(ax, 3, 4, yShared, min(numel(metrics) * pCD, 1));
                 %ylim(ax, [0, yShared * 1.18]);
                 ylim(ax, [-0.55, 1.6]);
                 % Labels
                 set(ax, 'XTick', [1 2 3 4], ...
-                    'XTickLabel', {obj.name+' N2',    obj.name+' DA609', ...
-                    otherSC.name+' N2', otherSC.name+' DA609'});
+                    'XTickLabel', {obj.name+' N2',    obj.name+' npr-1', ...
+                    otherSC.name+' N2', otherSC.name+' npr-1'});
                 ylabel(ax, "Normalized " + metrics(i) + " [0–1]");
                 
                 % Panel label
@@ -142,7 +154,7 @@ classdef StrainComparison < handle
                 hold(ax, 'off');
                 
                 % Console summary (raw and normalised)
-                names    = {obj.name+'. N2', obj.name+'. DA609', otherSC.name+'. N2', otherSC.name+'. DA609'};
+                names    = {obj.name+'. N2', obj.name+'. npr-1', otherSC.name+'. N2', otherSC.name+'. npr-1'};
                 rawGroups = {rawA, rawB, rawC, rawD};
                 groups    = {A,    B,    C,    D};
                 % Log to StatisticsLogger
@@ -150,21 +162,30 @@ classdef StrainComparison < handle
                 
                 % Figure reference
                 if strcmp(obj.name, "exp") && strcmp(otherSC.name, "sim")
-                    figBase = "Fig3";
+                    figBase = "Fig4";
                 elseif strcmp(obj.name, "sim") && strcmp(otherSC.name, "sim")
-                    figBase = "Fig3_sim_only";
+                    figBase = "Fig4_sim_only";
                 else
                     figBase = "Comparison_" + obj.name + "_vs_" + otherSC.name;
                 end
-                
+                isWave = ismember(metrics(i), ["waveSpeedManual","waveMeanMIRs"]);
+                if isWave, famSuffix = "_wave"; else, famSuffix = "_coverage"; end
                 % Log obj dataset (exp or sim1)
                 logger.logTwoGroup(...
                     figBase + "_" + metrics(i), ...
                     metrics(i), ...
                     names{1}, mean(rawA,'omitnan'), std(rawA,'omitnan'), numel(rawA), ...
                     names{2}, mean(rawB,'omitnan'), std(rawB,'omitnan'), numel(rawB), ...
-                    'Permutation', permTest(A,B), ...
-                    '[VERIFY]', obj.name + ' dataset');
+                    'Permutation', pAB, ...
+                    unitMap(metrics(i)), obj.name + " dataset", obj.name + famSuffix, ...
+                    StatisticsLogger.hedgesG(rawA, rawB));
+                if isWave
+                    logger.logTwoGroup(figBase + "_" + metrics(i) + "_mw", metrics(i), ...
+                        names{1}, mean(rawA,'omitnan'), std(rawA,'omitnan'), numel(rawA), ...
+                        names{2}, mean(rawB,'omitnan'), std(rawB,'omitnan'), numel(rawB), ...
+                        "Mann-Whitney", ranksum(rawA(isfinite(rawA)), rawB(isfinite(rawB))), ...
+                        unitMap(metrics(i)), obj.name + " dataset; concordance check");
+                end
                 
                 % Log other dataset (sim or sim2)
                 logger.logTwoGroup(...
@@ -172,8 +193,16 @@ classdef StrainComparison < handle
                     metrics(i), ...
                     names{3}, mean(rawC,'omitnan'), std(rawC,'omitnan'), numel(rawC), ...
                     names{4}, mean(rawD,'omitnan'), std(rawD,'omitnan'), numel(rawD), ...
-                    'Permutation', permTest(C,D), ...
-                    '[VERIFY]', otherSC.name + ' dataset');
+                    'Permutation', pCD, ...
+                    unitMap(metrics(i)), otherSC.name + " dataset", otherSC.name + famSuffix, ...
+                    StatisticsLogger.hedgesG(rawC, rawD));
+                if isWave
+                    logger.logTwoGroup(figBase + "_" + metrics(i) + "_other_mw", metrics(i), ...
+                        names{3}, mean(rawC,'omitnan'), std(rawC,'omitnan'), numel(rawC), ...
+                        names{4}, mean(rawD,'omitnan'), std(rawD,'omitnan'), numel(rawD), ...
+                        "Mann-Whitney", ranksum(rawC(isfinite(rawC)), rawD(isfinite(rawD))), ...
+                        unitMap(metrics(i)), otherSC.name + " dataset; concordance check");
+                end
             end
         end
         function [a, b] = normalizePair(a, b)
@@ -196,6 +225,7 @@ classdef StrainComparison < handle
             tDA609 = obj.sdDA609.dataTableExp.waveDurationFrames / 6;
             
             metrics = ["waveSpeedManual", "waveMeanMIRs", "largeHoleArea5", "MIR"];
+            unitDur = dictionary(metrics, ["mm/h","mm","mm²","mm"]);
             nM      = numel(metrics);
             logger  = StatisticsLogger();
             figRef  = "FigS2_duration_independence";
@@ -212,14 +242,17 @@ classdef StrainComparison < handle
                 [Rs1, ps1] = corr(tN2,    y1, 'Rows', 'complete', 'Type', 'Spearman');
                 [Rs2, ps2] = corr(tDA609, y2, 'Rows', 'complete', 'Type', 'Spearman');
                 
-                logger.logDescriptive(figRef, m + "_N2", ...
-                    "Pearson R^2 / p, N2 vs trial duration", R1^2, p1, "R^2 / p", ...
-                    "Spearman rho=" + sprintf("%.3f", Rs1) + " p=" + sprintf("%.3f", ps1) + ...
-                    "; n=" + sum(isfinite(y1) & isfinite(tN2)));
-                logger.logDescriptive(figRef, m + "_DA609", ...
-                    "Pearson R^2 / p, DA609 vs trial duration", R2^2, p2, "R^2 / p", ...
-                    "Spearman rho=" + sprintf("%.3f", Rs2) + " p=" + sprintf("%.3f", ps2) + ...
-                    "; n=" + sum(isfinite(y2) & isfinite(tDA609)));
+                n1 = sum(isfinite(y1) & isfinite(tN2));
+                n2 = sum(isfinite(y2) & isfinite(tDA609));
+                
+                logger.logCorrelation(figRef + "_" + m + "_N2_pearson", m, "waveDuration", ...
+                    R1, p1, n1, unitDur(m), "min", "N2; R^2 = " + sprintf("%.3f", R1^2), "", "Pearson");
+                logger.logCorrelation(figRef + "_" + m + "_N2_spearman", m, "waveDuration", ...
+                    Rs1, ps1, n1, unitDur(m), "min", "N2", "", "Spearman");
+                logger.logCorrelation(figRef + "_" + m + "_npr1_pearson", m, "waveDuration", ...
+                    R2, p2, n2, unitDur(m), "min", "npr-1; R^2 = " + sprintf("%.3f", R2^2), "", "Pearson");
+                logger.logCorrelation(figRef + "_" + m + "_npr1_spearman", m, "waveDuration", ...
+                    Rs2, ps2, n2, unitDur(m), "min", "npr-1", "", "Spearman");
                 
                 disp(m + "  N2: R²=" + sprintf("%.3f", R1^2) + " p=" + sprintf("%.3f", p1) + ...
                     "  DA609: R²=" + sprintf("%.3f", R2^2) + " p=" + sprintf("%.3f", p2));
@@ -230,7 +263,8 @@ classdef StrainComparison < handle
                 h = lsline;
                 set(h(2), 'Color', [0 0.45 0.74],    'LineWidth', 1.2, 'LineStyle', '--');
                 set(h(1), 'Color', [0.85 0.33 0.10],  'LineWidth', 1.2, 'LineStyle', '--');
-                xlabel("Duration (min)");
+                if i == 1, legend(["N2", "\itnpr-1"], "Location", "northeast"); end
+                xlabel("Wave phase duration (min)");
                 ylabel(strrep(m, "_", " "), 'Interpreter', 'none');
                 % title(strrep(m, "_", " ") + newline + ...
                 %     "N2 R²=" + sprintf("%.2f", R1^2) + " p=" + sprintf("%.2f", p1) + ...
@@ -238,20 +272,206 @@ classdef StrainComparison < handle
                 %     'Interpreter', 'none');
                 grid on;
             end
-            relabelSubplots(["Duration (min)","Duration (min)","Duration (min)","Duration (min)"], ["Wave speed (mm/h)", "Wave bulkiness (mm)", "large hole area (mm²)", "TCI bulkiness (mm)"]);
+            relabelSubplots(["Duration (min)","Duration (min)","Duration (min)","Duration (min)"], ["Wave speed (mm/h)", "Wave bulkiness (mm)", "Large hole area (mm²)", "TCI bulkiness (mm)"]);
             
             
             [~, p_time] = ttest2(tN2, tDA609);
+            p_timeMW = ranksum(tN2(isfinite(tN2)), tDA609(isfinite(tDA609)));
             logger.logTwoGroup(figRef + "_duration_balance", "waveDuration", ...
                 "N2",    mean(tN2,    'omitnan'), std(tN2,    'omitnan'), sum(isfinite(tN2)), ...
-                "DA609", mean(tDA609, 'omitnan'), std(tDA609, 'omitnan'), sum(isfinite(tDA609)), ...
-                "two-sample t-test", p_time, "min", "trial duration balance");
+                "npr-1", mean(tDA609, 'omitnan'), std(tDA609, 'omitnan'), sum(isfinite(tDA609)), ...
+                "two-sample t-test", p_time, "min", "wave-phase duration balance");
+            logger.logTwoGroup(figRef + "_duration_balance_mw", "waveDuration", ...
+                "N2",    mean(tN2,    'omitnan'), std(tN2,    'omitnan'), sum(isfinite(tN2)), ...
+                "npr-1", mean(tDA609, 'omitnan'), std(tDA609, 'omitnan'), sum(isfinite(tDA609)), ...
+                "Mann-Whitney", p_timeMW, "min", "wave-phase duration balance, non-parametric");
+            tAll = [tN2; tDA609];
+            logger.logDescriptive(figRef + "_duration_range", "waveDuration", "min, max over all experiments", ...
+                min(tAll), max(tAll), "min", "n=" + nnz(isfinite(tAll)));
             
             disp("Duration — N2: " + sprintf("%.1f ± %.0f", mean(tN2,'omitnan'), std(tN2,'omitnan')) + ...
                 " min,  DA609: " + sprintf("%.1f ± %.0f", mean(tDA609,'omitnan'), std(tDA609,'omitnan')) + ...
                 " min,  t-test p=" + sprintf("%.3f", p_time));
             
             %sgtitle("Metric independence from trial duration", 'FontWeight', 'bold');
+        end
+        function res = validateWaveDefinition(obj, frameInterval)
+            % P7 (R1-6): is it a wave? Front speed from a linear fit of front position
+            % against time (R² = speed constancy) and front width (within-trial CV =
+            % profile invariance), per experiment, from raw frames. Reads the locked run.
+            if nargin < 2, frameInterval = WaveProperties.FRONT_INTERVAL; end
+            logger = StatisticsLogger();
+            figRef = "FigS_waveDefinition_" + obj.name;   % dataset in the tag (see Fix A)
+            
+            [tN2,    fkN2]    = obj.collectFronts(obj.sdN2,    frameInterval);
+            [tDA609, fkDA609] = obj.collectFronts(obj.sdDA609, frameInterval);
+            res = [tN2; tDA609];
+            disp(res);
+            
+            obj.logFronts(logger, figRef, "N2",    tN2);
+            obj.logFronts(logger, figRef, "npr-1", tDA609);
+            sN2 = tN2.speed(isfinite(tN2.speed));
+            sDA = tDA609.speed(isfinite(tDA609.speed));
+            logger.logTwoGroup(figRef, "frontSpeed_N2_vs_npr-1", ...
+                "N2",    mean(sN2), std(sN2), numel(sN2), ...
+                "npr-1", mean(sDA), std(sDA), numel(sDA), ...
+                "Permutation", permTest(sN2, sDA), "mm/h", "front speed from the profile fit", "", ...
+                StatisticsLogger.hedgesG(sN2, sDA));
+            
+            ok = isfinite(res.speed) & isfinite(res.speedRef);
+            [rho, p] = corr(res.speed(ok), res.speedRef(ok), "Type", "Spearman");
+            logger.logCorrelation(figRef, "frontSpeed_profileFit", "waveSpeed_reported", ...
+                rho, p, nnz(ok), "mm/h", "mm/h", "pooled over strains; inflated by the strain difference — see the within-strain rows");
+            obj.logAgreement(logger, figRef, "N2",    tN2);      % within-strain: the honest agreement statistic
+            obj.logAgreement(logger, figRef, "npr-1", tDA609);
+            
+            obj.repFronts = [obj.representative(fkN2, tN2), obj.representative(fkDA609, tDA609)];
+            obj.fronts = struct("fkN2", fkN2, "fkDA609", fkDA609, "tN2", tN2, "tDA609", tDA609);
+            strainNames = ["N2", "npr-1"];
+            for k = 1:2
+                logger.logDescriptive(figRef, "repFront_" + strainNames(k), "front speed, R² of the kymograph shown", ...
+                    obj.repFronts(k).speedMMPerH, obj.repFronts(k).r2, "mm/h, R²", ...
+                    "replicate whose front speed is closest to the strain median (Supp. Fig. 1a)");
+            end
+        end
+        function [t, fks] = collectFronts(~, sd, frameInterval)
+            n = numel(sd.expLookup);
+            [speed, r2, widthMean, widthCV, widthCVMask, resolved, widthDrift, widthChange, traverse] = deal(nan(n, 1));
+            speedRef = sd.dataTableExp.waveSpeedManual;
+            if all(isnan(speedRef)), speedRef = sd.dataTableExp.waveSpeedTotal; end
+            fks = repmat(WaveProperties.emptyFront(), n, 1);
+            for k = 1:n
+                try
+                    loaded = load(sd.expLookup{k}, "afa");
+                    fks(k) = loaded.afa.wp.frontKinematics(frameInterval);
+                catch ME
+                    warning("frontKinematics failed for " + sd.expLookup{k} + ": " + ME.message);
+                    continue;
+                end
+                speed(k)     = fks(k).speedMMPerH;
+                r2(k)        = fks(k).r2;
+                widthMean(k) = mean(fks(k).widthMM, "omitnan");
+                widthCV(k)   = fks(k).widthCV;
+                resolved(k)  = fks(k).resolved;
+                wMask        = mean(sd.waves(k).widths, 2, "omitnan");   % free cross-check, existing pipeline
+                widthCVMask(k) = std(wMask, "omitnan") / mean(wMask, "omitnan");
+                okW          = isfinite(fks(k).widthMM);
+                widthDrift(k)= corr(fks(k).tH(okW), fks(k).widthMM(okW), "Type", "Spearman");  % systematic broadening, not jitter
+                cW           = polyfit(fks(k).tH(okW), fks(k).widthMM(okW), 1);
+                widthChange(k) = 100 * cW(1) * range(fks(k).tH(okW)) / widthMean(k);            % % width change over the traverse
+                traverse(k)  = (max(fks(k).frontMM) - min(fks(k).frontMM)) / widthMean(k);      % distance advanced, in front widths
+            end
+            strain = repmat(sd.name, n, 1);
+            path   = string(sd.expLookup);
+            t = table(strain, path, speed, r2, widthMean, widthCV, widthCVMask, resolved, widthDrift, widthChange, traverse, speedRef);
+        end
+        function logFronts(~, logger, figRef, strainName, t)
+            n = nnz(isfinite(t.speed));
+            logger.logDescriptive(figRef, "frontSpeed_" + strainName, "mean, SD", ...
+                mean(t.speed, "omitnan"), std(t.speed, "omitnan"), "mm/h", "n=" + n);
+            logger.logDescriptive(figRef, "frontSpeedR2_" + strainName, "median, IQR", ...
+                median(t.r2, "omitnan"), iqr(t.r2), "R²", "linear fit of front position vs time; n=" + n);
+            logger.logDescriptive(figRef, "frontWidth_" + strainName, "mean, SD", ...
+                mean(t.widthMean, "omitnan"), std(t.widthMean, "omitnan"), "mm", "FWHM of the darkness profile; n=" + n);
+            logger.logDescriptive(figRef, "frontWidthCV_" + strainName, "median, IQR", ...
+                median(t.widthCV, "omitnan"), iqr(t.widthCV), "-", "within-replicate CV of the front width; n=" + n);
+            logger.logDescriptive(figRef, "frontWidthCVMask_" + strainName, "median, IQR", ...
+                median(t.widthCVMask, "omitnan"), iqr(t.widthCVMask), "-", "same CV from the existing mask-normal widths");
+            logger.logDescriptive(figRef, "frontWidthDrift_" + strainName, "median, IQR", ...
+                median(t.widthDrift, "omitnan"), iqr(t.widthDrift), "Spearman rho", "front width vs time within replicate; n=" + n);
+            logger.logDescriptive(figRef, "frontTraverse_" + strainName, "median, IQR", ...
+                median(t.traverse, "omitnan"), iqr(t.traverse), "front widths", "distance advanced / mean front width");
+            logger.logDescriptive(figRef, "frontResolved_" + strainName, "median, IQR", ...
+                median(t.resolved, "omitnan"), iqr(t.resolved), "-", "fraction of frames with both half-maximum crossings inside the patch");
+            logger.logDescriptive(figRef, "frontWidthChange_" + strainName, "median, IQR", ...
+                median(t.widthChange, "omitnan"), iqr(t.widthChange), "%", "fitted width change over the traverse; sign matches frontWidthDrift");
+        end
+        function logAgreement(~, logger, figRef, strainName, t)
+            ok = isfinite(t.speed) & isfinite(t.speedRef);
+            [rho, p] = corr(t.speed(ok), t.speedRef(ok), "Type", "Spearman");
+            logger.logCorrelation(figRef, "frontSpeed_profileFit_" + strainName, "waveSpeed_reported_" + strainName, ...
+                rho, p, nnz(ok), "mm/h", "mm/h", "within-strain agreement between the two speed estimators");
+        end
+        function fk = representative(~, fks, t)
+            % the trial whose front speed is closest to the strain median — state this in the caption
+            [~, k] = min(abs(t.speed - median(t.speed, "omitnan")));
+            fk = fks(k);
+            disp("representative trial: " + fk.path);
+        end
+        
+        % function plotFrontPanels(obj, tl, k0)
+        %     % Supplementary Fig. 1b or c: four tiles of tl, from tile k0.
+        %     f = obj.fronts;
+        %     colN2 = [0 0.45 0.74]; colDA = [0.85 0.33 0.10];
+        %     ax = nexttile(tl, k0); hold(ax, "on");
+        %     obj.plotTrials(ax, f.fkN2, colN2, "frontMM", true);
+        %     xlabel(ax, "time (h)"); ylabel(ax, "front displacement (mm)"); title(ax, "N2");
+        %     ax = nexttile(tl, k0 + 1); hold(ax, "on");
+        %     obj.plotTrials(ax, f.fkDA609, colDA, "frontMM", true);
+        %     xlabel(ax, "time (h)"); ylabel(ax, "front displacement (mm)"); title(ax, "\itnpr-1");
+        %     ax = nexttile(tl, k0 + 2); hold(ax, "on");
+        %     obj.plotTrials(ax, f.fkN2,    colN2, "widthNorm", false);
+        %     obj.plotTrials(ax, f.fkDA609, colDA, "widthNorm", false);
+        %     yline(ax, 1, "-", "Color", [.6 .6 .6]);
+        %     xlabel(ax, "normalized traverse"); ylabel(ax, "relative front width");
+        %     ax = nexttile(tl, k0 + 3); hold(ax, "on");
+        %     yyaxis(ax, "left");
+        %     obj.plotStrip(ax, 1, f.tN2.r2, colN2); obj.plotStrip(ax, 2, f.tDA609.r2, colDA);
+        %     ylabel(ax, "R² of the linear fit");
+        %     yyaxis(ax, "right");
+        %     obj.plotStrip(ax, 4, f.tN2.widthCV, colN2); obj.plotStrip(ax, 5, f.tDA609.widthCV, colDA);
+        %     ylabel(ax, "front width CV"); ylim(ax, [0 0.35]);
+        %     ax.YAxis(1).Color = "k";  ax.YAxis(2).Color = "k";
+        %     xticks(ax, [1 2 4 5]); xticklabels(ax, ["N2", "\itnpr-1", "N2", "\itnpr-1"]);
+        % end
+        %
+        function axs = plotFrontPanels(obj, tl, k0)
+            % Supplementary Fig. 1b or c: one row of tl from tile k0; (i)-(iii) two columns wide, (iv) and (v) one.
+            f = obj.fronts;
+            colN2 = [0 0.45 0.74]; colDA = [0.85 0.33 0.10];
+            axs = gobjects(1, 5);
+            axs(1) = nexttile(tl, k0, [1 2]); hold(axs(1), "on");
+            obj.plotTrials(axs(1), f.fkN2, colN2, "frontMM", true);
+            xlabel(axs(1), "time (h)"); ylabel(axs(1), "front displacement (mm)");
+            axs(2) = nexttile(tl, k0 + 2, [1 2]); hold(axs(2), "on");
+            obj.plotTrials(axs(2), f.fkDA609, colDA, "frontMM", true);
+            xlabel(axs(2), "time (h)"); ylabel(axs(2), "front displacement (mm)");
+            % linkaxes(axs(1:2), "x");   % optional: one time axis for both strains
+            axs(3) = nexttile(tl, k0 + 4, [1 2]); hold(axs(3), "on");
+            obj.plotTrials(axs(3), f.fkN2,    colN2, "widthNorm", false);
+            obj.plotTrials(axs(3), f.fkDA609, colDA, "widthNorm", false);
+            yline(axs(3), 1, "-", "Color", [.6 .6 .6]);
+            xlabel(axs(3), "normalized time"); ylabel(axs(3), "relative front width");
+            axs(4) = nexttile(tl, k0 + 6); hold(axs(4), "on");
+            obj.plotStrip(axs(4), 1, f.tN2.r2, colN2); obj.plotStrip(axs(4), 2, f.tDA609.r2, colDA);
+            ylabel(axs(4), "R² of the linear fit");
+            axs(5) = nexttile(tl, k0 + 7); hold(axs(5), "on");
+            obj.plotStrip(axs(5), 1, f.tN2.widthCV, colN2); obj.plotStrip(axs(5), 2, f.tDA609.widthCV, colDA);
+            ylabel(axs(5), "front width CV"); ylim(axs(5), [0 0.35]);
+            for ax = axs(4:5)
+                xticks(ax, [1 2]); xticklabels(ax, ["N2", "\itnpr-1"]); xlim(ax, [0.5 2.5]);
+            end
+        end
+        function plotTrials(~, ax, fks, col, fld, zeroStart)
+            for k = 1:numel(fks)
+                x = fks(k).tH;
+                if fld == "widthNorm"
+                    y = fks(k).widthMM / mean(fks(k).widthMM, "omitnan");
+                    x = (x - x(1)) / range(x);   % normalized traverse: trials differ 3-fold in duration
+                else
+                    y = fks(k).(fld);
+                end
+                i0 = find(isfinite(y), 1);
+                if isempty(i0), continue; end
+                if zeroStart, y = y - y(i0); end
+                plot(ax, x, y, "-", "Color", [col 0.6]);
+            end
+        end
+        function plotStrip(~, ax, x, v, col)
+            v = v(isfinite(v));
+            jitter = linspace(-0.15, 0.15, numel(v))';   % deterministic: rand here would shift every downstream permutation p (rng(0), C2)
+            plot(ax, x + jitter, v, "o", "MarkerFaceColor", col, "MarkerEdgeColor", "none", "MarkerSize", 4);
+            plot(ax, x + [-0.25 0.25], [median(v) median(v)], "-", "Color", [0 0 0], "LineWidth", 1.5);
         end
         function plotWaveProps(obj)
             obj.sdN2.violinPlot(obj.sdDA609, "waveSpeedTotal");
@@ -380,7 +600,7 @@ classdef StrainComparison < handle
             end
             
             % --- create tiled layout and two axes side-by-side ---
-            t = tiledlayout(1,2, 'TileSpacing','compact', 'Padding','compact');
+            t = tiledlayout(figure, 1, 2, 'TileSpacing','compact', 'Padding','compact');
             
             % create axes and then tweak positioning to give more space to correlation plot
             axHeat = nexttile(t, 1);
@@ -427,7 +647,7 @@ classdef StrainComparison < handle
             xlabel(axHeat, "k'th hole");
             axHeat.YTick = [];
             ylabel(axHeat, "Experiments");
-            title(axHeat, sprintf("Merged hole %s (ordered by k=%d)", mode, holeNumbers(orderCol)));
+            title(axHeat, sprintf("Hole %s, ordered by k = %d", mode, holeNumbers(orderCol)));
             
             set(axHeat, 'YDir', 'reverse');
             axis(axHeat, 'tight');
@@ -498,22 +718,24 @@ classdef StrainComparison < handle
             % Spearman r between reference column and all columns (ordering stability)
             target = areaMat(:, orderCol);
             corrData = NaN(1, nHoles);
+            corrN = zeros(1, nHoles);
             for j = 1:nHoles
-                other = areaMat(:, j);
-                if all(isnan(target)) || all(isnan(other))
-                    corrData(j) = NaN;
-                else
-                    [corrData(j), corrPval] = corr(target, other, 'type', 'Spearman', 'rows', 'complete');
+                ok = ~isnan(target) & ~isnan(areaMat(:, j));
+                corrN(j) = sum(ok);
+                if corrN(j) > 2
+                    corrData(j) = corr(target(ok), areaMat(ok, j), "type", "Spearman");
                 end
             end
             
-            % Log Pearson r for each hole rank
+            % Log Spearman rho per rank; descriptive stability, not a null test
             logger = StatisticsLogger();
             for j = 1:nHoles
+                if j == orderCol, continue; end   % identity, rho = 1 by definition
                 logger.logCorrelation("FigS4_holeRanking_k" + holeNumbers(j), ...
-                    "rank_k" + holeNumbers(j), "rank_k" + holeNumbers(orderCol), ...
-                    corrData(j), corrPval, nExp, "r", "r", ...
-                    "ordering stability vs reference k=" + holeNumbers(orderCol) + "; mode=" + mode);
+                    "holeArea_k" + holeNumbers(j), "rank_k" + holeNumbers(orderCol), ...
+                    corrData(j), NaN, corrN(j), "rank", "rank", ...
+                    "ordering stability vs reference k=" + holeNumbers(orderCol) + ...
+                    "; descriptive, pairwise-complete n; mode=" + mode);
             end
             
             % sort by actual hole index k for proper left-to-right ordering
@@ -537,22 +759,9 @@ classdef StrainComparison < handle
             
             % axes labels and title
             xlabel(axCorr, "k'th hole");
-            ylabel(axCorr, "Spearman r (areas)");
-            title(axCorr, sprintf("Correlation with k=%d", kRef));
+            ylabel(axCorr, "Spearman's \rho");
+            title(axCorr, sprintf("Correlation with k = %d", kRef));
             grid(axCorr, 'on');
-            
-            % % automatic y-range with small padding (better resolution)
-            % validCorr = corrSorted(~isnan(corrSorted));
-            % if ~isempty(validCorr)
-            %     ymin = min(validCorr);
-            %     ymax = max(validCorr);
-            %     if ymin == ymax
-            %         padding = 0.05;
-            %     else
-            %         padding = 0.08 * (ymax - ymin);
-            %     end
-            %     ylim(axCorr, [ymin - padding, ymax + padding]);
-            % end
             
             % x ticks exactly at the exp k values
             axCorr.XTick = holeNumbersSorted;
@@ -564,9 +773,9 @@ classdef StrainComparison < handle
             
             hold(axCorr, 'off');
             % axes niceties
-            xlabel(axCorr, "k'th hole");
-            ylabel(axCorr, "Spearman r (areas)");
-            title(axCorr, sprintf("Correlation of k=%d with other holes", holeNumbers(orderCol)));
+            %xlabel(axCorr, "k'th hole");
+            %ylabel(axCorr, "Spearman r (areas)");
+            %title(axCorr, sprintf("Correlation of k=%d with other holes", holeNumbers(orderCol)));
             grid(axCorr, 'on');
             ylim(axCorr, [0.5, 1.05]);
             xlim(axCorr, [0, 16]);
@@ -583,4 +792,56 @@ classdef StrainComparison < handle
             drawnow;
         end
     end
+    methods (Static)
+        % function plotSuppFig1(scExp, scSim)
+        %     % Supplementary Fig. 1, finished here: rows a (kymographs), b (experiments), c (simulations).
+        %     tl = tiledlayout(figure, 3, 4, "TileSpacing", "normal", "Padding", "compact");
+        %     scs = [scExp, scSim];
+        %     for r = 1:2
+        %         for s = 1:2
+        %             WaveProperties.plotKymograph(scs(r).repFronts(s), nexttile(tl), "");
+        %         end
+        %     end
+        %     scExp.plotFrontPanels(tl, 5);
+        %     scSim.plotFrontPanels(tl, 9);
+        %     ttl = ["\bfa\rm  (i) N2, experiment", "(ii) \itnpr-1\rm, experiment", "(iii) N2, simulation", "(iv) \itnpr-1\rm, simulation", ...
+        %         "\bfb\rm  (i) N2, experiments", "(ii) \itnpr-1\rm, experiments", "(iii)", "(iv)", ...
+        %         "\bfc\rm  (i) N2, simulations", "(ii) \itnpr-1\rm, simulations", "(iii)", "(iv)"];
+        %     for k = 1:12
+        %         ax = nexttile(tl, k);
+        %         title(ax, ttl(k), "FontWeight", "normal");
+        %         ax.TitleHorizontalAlignment = "left";
+        %     end
+        % end
+        %
+        function plotSuppFig1(scExp, scSim)
+            % Supplementary Fig. 1, finished here: rows a (kymographs), b (experiments), c (simulations), on a 3 x 8 grid.
+            tl = tiledlayout(figure, 3, 8, "TileSpacing", "normal", "Padding", "compact");
+            scs = [scExp, scSim];
+            axs = gobjects(1, 14);
+            k = 0;
+            for r = 1:2
+                for s = 1:2
+                    k = k + 1;
+                    axs(k) = nexttile(tl, 2*k - 1, [1 2]);
+                    WaveProperties.plotKymograph(scs(r).repFronts(s), axs(k), "");
+                end
+            end
+            axs(5:9)   = scExp.plotFrontPanels(tl, 9);
+            axs(10:14) = scSim.plotFrontPanels(tl, 17);
+            ttl = ["\bfa\rm  (i) N2, experiment", "(ii) \itnpr-1\rm, experiment", "(iii) N2, simulation", "(iv) \itnpr-1\rm, simulation", ...
+                "\bfb\rm  (i) N2, experiments", "(ii) \itnpr-1\rm, experiments", "(iii)", "(iv)", "(v)", ...
+                "\bfc\rm  (i) N2, simulations", "(ii) \itnpr-1\rm, simulations", "(iii)", "(iv)", "(v)"];
+            for k = 1:14
+                title(axs(k), ttl(k), "FontWeight", "normal");
+                axs(k).TitleHorizontalAlignment = "left";
+            end
+        end
+    end
+end
+function sigBracket(ax, x1, x2, y, p)
+% bracket labelled with the stars of an adjusted p-value
+if p < 0.001, label = "***"; elseif p < 0.01, label = "**"; elseif p < 0.05, label = "*"; else, label = "n.s."; end
+plot(ax, [x1 x1 x2 x2], y + [-0.03 0 0 -0.03], "k-");
+text(ax, (x1 + x2) / 2, y, label, "HorizontalAlignment", "center", "VerticalAlignment", "bottom");
 end

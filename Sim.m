@@ -27,6 +27,9 @@ classdef Sim < matlab.mixin.Copyable
         % canceling critical features
         isRound = false;
         isNoDensity = false;
+        startOnFood = false;
+        startAsFront  = false; % P2 primary control (R2-major-2): narrow structureless front, no reservoir
+        frontWidthRate = 0.05;  % width of the seeded front as a fraction of the patch width (tune 0.05–0.2)
         
         % worms motion
         directionality = 2*pi*(45/360); % maybe 60
@@ -68,8 +71,12 @@ classdef Sim < matlab.mixin.Copyable
         dispFood = false;
         vw;
         simName = "default";
-        vidFolder = "";
+        vidFolder = ".";
         darkMode = false;
+        taggedRate = 0;
+        taggedWorms;
+        generateCloseup = false;
+        closeup;
     end
     methods
         function obj = Sim(nWorms,worldSizeMM)
@@ -92,7 +99,11 @@ classdef Sim < matlab.mixin.Copyable
             % init the worms
             obj.positions = zeros(obj.nWorms, obj.nWormsCoords, 2);
             obj.headIdx = zeros(obj.nWorms, 1)+obj.nWormsCoords;
-            if ~obj.isRsvEllipse
+            if obj.startAsFront
+                obj.initPositionsFront();
+            elseif obj.startOnFood
+                obj.initPositionsOnFood();
+            elseif ~obj.isRsvEllipse
                 obj.initPositions();
             else
                 obj.initPositionsEllipse();
@@ -102,22 +113,17 @@ classdef Sim < matlab.mixin.Copyable
             pDR = 1/obj.avgDwellingSteps;  % Dwelling -> Roaming
             piR = pDR / (pRD + pDR); % Steady-state roaming probability
             obj.isRoaming = rand(obj.nWorms,1) < piR;
-            
+            % init tagged
+            obj.taggedWorms = rand(obj.nWorms,1) < obj.taggedRate;
         end
         function run(obj)
-            %   if obj.strain == obj.STRAIN_N2
             vidResSteps = obj.STEPS_PER_SEC_N2/obj.vidFPS;
             nSteps = obj.duration * obj.STEPS_PER_SEC_N2;
-            % elseif obj.strain == obj.STRAIN_DA609
-            %     vidResSteps = obj.STEPS_PER_SEC_DA609/obj.vidFPS;
-            %     nSteps = obj.duration * obj.STEPS_PER_SEC_DA609;
-            % else
-            %     error("unknown strain obj.strain = "+ obj.strain);
-            % end
             mkdir(obj.vidFolder);
             obj.vw = VideoWriter(obj.vidFolder+"/"+obj.simName);
             obj.vw.FrameRate = 60*obj.vidFPS; % minute per second. 60 times faster than real.
             obj.vw.open();
+            if obj.generateCloseup, obj.closeup = SimCloseup(obj); end
             if obj.dispVis % make the figure stable
                 hFig = figure("Color", [0.1 0.1 0.1]);
                 hAx = axes(hFig);
@@ -139,6 +145,7 @@ classdef Sim < matlab.mixin.Copyable
                 if mod(i,vidResSteps) == 0
                     f = obj.createFrame();
                     obj.vw.writeVideo(f);
+                    if obj.generateCloseup, obj.closeup.addFrame(f, i); end
                     if obj.dispVis
                         set(hImg, "CData", f); % not imshow to keep the figure stable
                         drawnow; % keeps it square somehow
@@ -159,6 +166,25 @@ classdef Sim < matlab.mixin.Copyable
                 end
             end
             obj.vw.close();
+            if obj.generateCloseup, obj.closeup.close(); end
+        end
+    end
+    methods(Static)
+        function [pLeaveRoam, pLeaveDwell] = switchProbabilities(rel, baseRoam, baseDwell)
+            %SWITCHPROBABILITIES Leave probabilities from the normalized density
+            % mismatch rel = d(rho)/PD. Shared by updateRoaming and the
+            % effective-motility figure (R2-minor-8, R1-5).
+            relClamped = min(max(rel, 0), 1);
+            pLeaveRoam  = (1 - relClamped) + relClamped * baseRoam;
+            pLeaveDwell = relClamped * baseDwell;
+            above = rel > 1;
+            if any(above(:))
+                excess = rel(above) - 1;
+                pLeaveRoam(above)  = baseRoam * exp(-excess);
+                pLeaveDwell(above) = baseDwell + (1 - baseDwell) * (1 - exp(-excess));
+            end
+            pLeaveRoam  = max(pLeaveRoam,  baseRoam/4);
+            pLeaveDwell = max(pLeaveDwell, baseDwell/4);
         end
     end
     methods(Access=private)
@@ -267,7 +293,52 @@ classdef Sim < matlab.mixin.Copyable
             
             obj.positions = positions;
         end
-        
+        function initPositionsFront(obj)
+            % P2 primary control (R2-major-2): seed a narrow, structureless front
+            % at the LEFT edge of the food patch. No reservoir and no prior network,
+            % but the front advances rightward as a wave. Tests whether the on-food
+            % network is generated fresh by the wave front rather than inherited.
+            % Must be called AFTER initFoodPatch so foodPatch is defined.
+            N = obj.nWorms;
+            M = obj.nWormsCoords;
+            positions = zeros(N, M, 2, "single");
+            
+            xl = obj.worldSizePX * obj.foodPatchStartRate;                 % food left edge
+            frontRight = xl + (obj.worldSizePX - xl) * obj.frontWidthRate; % narrow left strip
+            
+            mask = obj.foodPatch > 0;
+            mask(:, ceil(frontRight):end) = false;          % keep only the left strip, on food
+            foodLin = find(mask);
+            pick = foodLin(randi(numel(foodLin), N, 1));    % uniform within the strip
+            [ys, xs] = ind2sub(size(obj.foodPatch), pick);
+            
+            xs = single(xs) - rand(N, 1, "single");
+            ys = single(ys) - rand(N, 1, "single");
+            
+            positions(:, :, 1) = repmat(xs, 1, M);
+            positions(:, :, 2) = repmat(ys, 1, M);
+            obj.positions = positions;
+        end
+        function initPositionsOnFood(obj)
+            % P2 control: seed all agents uniformly on the food patch at t=0,
+            % with no preceding off-food reservoir/network phase.
+            % Must be called AFTER initFoodPatch so foodPatch is defined.
+            N = obj.nWorms;
+            M = obj.nWormsCoords;
+            positions = zeros(N, M, 2, "single");
+            
+            foodLin = find(obj.foodPatch > 0);             % on-patch pixels (respects rounded corners)
+            pick = foodLin(randi(numel(foodLin), N, 1));   % uniform over the patch
+            [ys, xs] = ind2sub(size(obj.foodPatch), pick); % row=y, col=x
+            
+            % sub-pixel jitter so agents don't stack on integer centres
+            xs = single(xs) - rand(N, 1, "single");
+            ys = single(ys) - rand(N, 1, "single");
+            
+            positions(:, :, 1) = repmat(xs, 1, M);
+            positions(:, :, 2) = repmat(ys, 1, M);
+            obj.positions = positions;
+        end
         function initFoodPatch(obj) % todo public?
             % Hardcoded roundness fraction (0 = sharp, 1 = half-circle ends)
             
@@ -415,32 +486,33 @@ classdef Sim < matlab.mixin.Copyable
             optSum = double(M) * obj.optimalDensity;
             rel = wormDensitySum ./ optSum; % rel in [0, inf)
             
-            % --- interpolate for 0 <= rel <= 1 ---
-            rel_clamped = min(max(rel, 0), 1);
-            p_leave_roam  = (1 - rel_clamped) * 1 + rel_clamped * base_leave_roam;  % from 1 -> base
-            p_leave_dwell = (1 - rel_clamped) * 0 + rel_clamped * base_leave_dwell; % from 0 -> base
-            
-            % --- above optimal: move p_leave_roam down toward 0, p_leave_dwell up toward 1 ---
-            aboveMask = rel > 1;
-            if any(aboveMask)
-                excess = rel(aboveMask) - 1; % how far above optimal
-                alpha = 1.0; % tune: larger -> faster saturation
-                % decrease probability to leave roaming (decays to 0)
-                p_leave_roam(aboveMask)  = base_leave_roam .* exp(-alpha * excess);
-                % increase probability to leave dwelling (rises to 1)
-                p_leave_dwell(aboveMask) = base_leave_dwell + (1 - base_leave_dwell) .* (1 - exp(-alpha * excess));
-            end
-            
-            % --- exact zero rule (optional but explicit) ---
-            zeroMask = (wormDensitySum == 0);
-            if any(zeroMask)
-                p_leave_roam(zeroMask)  = 1;
-                p_leave_dwell(zeroMask) = 0;
-            end
-            epsLeaveRoam = base_leave_roam/4;
-            epsLeaveDwell = base_leave_dwell/4;
-            p_leave_roam(p_leave_roam < epsLeaveRoam) = epsLeaveRoam;
-            p_leave_dwell(p_leave_dwell < epsLeaveDwell) = epsLeaveDwell;
+            % % --- interpolate for 0 <= rel <= 1 ---
+            % rel_clamped = min(max(rel, 0), 1);
+            % p_leave_roam  = (1 - rel_clamped) * 1 + rel_clamped * base_leave_roam;  % from 1 -> base
+            % p_leave_dwell = (1 - rel_clamped) * 0 + rel_clamped * base_leave_dwell; % from 0 -> base
+            % 
+            % % --- above optimal: move p_leave_roam down toward 0, p_leave_dwell up toward 1 ---
+            % aboveMask = rel > 1;
+            % if any(aboveMask)
+            %     excess = rel(aboveMask) - 1; % how far above optimal
+            %     alpha = 1.0; % tune: larger -> faster saturation
+            %     % decrease probability to leave roaming (decays to 0)
+            %     p_leave_roam(aboveMask)  = base_leave_roam .* exp(-alpha * excess);
+            %     % increase probability to leave dwelling (rises to 1)
+            %     p_leave_dwell(aboveMask) = base_leave_dwell + (1 - base_leave_dwell) .* (1 - exp(-alpha * excess));
+            % end
+            % 
+            % % --- exact zero rule (optional but explicit) ---
+            % zeroMask = (wormDensitySum == 0);
+            % if any(zeroMask)
+            %     p_leave_roam(zeroMask)  = 1;
+            %     p_leave_dwell(zeroMask) = 0;
+            % end
+            % epsLeaveRoam = base_leave_roam/4;
+            % epsLeaveDwell = base_leave_dwell/4;
+            % p_leave_roam(p_leave_roam < epsLeaveRoam) = epsLeaveRoam;
+            % p_leave_dwell(p_leave_dwell < epsLeaveDwell) = epsLeaveDwell;
+                        [p_leave_roam, p_leave_dwell] = Sim.switchProbabilities(rel, base_leave_roam, base_leave_dwell);
             % --- stochastic update ---
             r = rand(N,1);
             toDwell = obj.isRoaming & (r < p_leave_roam);   % roaming -> dwelling
@@ -695,6 +767,15 @@ classdef Sim < matlab.mixin.Copyable
                 rgb = cat(3, r, g, b);
                 rgb = min(max(rgb, 0), 1);
                 f = rgb;
+            elseif obj.taggedRate > 0
+                f = cat(3, M, M, M);
+                pos = round(obj.positions(obj.taggedWorms, :, :));
+                idx = sub2ind(size(f, 1:2), pos(:, :, 2), pos(:, :, 1));
+                numPixels = size(f, 1) * size(f, 2);
+                goodColor = [1, 0, 1]; % Use [1, 0, 1] if rgb is double in range [0, 1]
+                f(idx) = goodColor(1);
+                f(idx + numPixels) = goodColor(2);
+                f(idx + 2 * numPixels) = goodColor(3);
             else
                 f = M;
             end
